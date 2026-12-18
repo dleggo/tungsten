@@ -1,15 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Tungsten's crystal structure: a body-centered cubic unit cell -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2a2340"/>
-      <stop offset="1" stop-color="#15121f"/>
+      <stop offset="1" stop-color="#13101c"/>
     </linearGradient>
-    <linearGradient id="w" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c4b2ff"/>
-      <stop offset="1" stop-color="#7b5ae8"/>
+    <linearGradient id="atom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d4c6ff"/>
+      <stop offset="1" stop-color="#8b6cef"/>
     </linearGradient>
+    <radialGradient id="core" cx="256" cy="260" r="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffc27a" stop-opacity=".6"/>
+      <stop offset=".4" stop-color="#ff9d47" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#ff9d47" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
   <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#8b6cef" stroke-opacity=".35" stroke-width="6"/>
-  <polyline points="128,166 194,356 256,228 318,356 384,166" fill="none" stroke="url(#w)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="260" r="120" fill="url(#core)"/>
+    <g stroke="#a796d8" stroke-width="7" stroke-opacity=".35">
+      <line x1="204" y1="136" x2="380" y2="136"/>
+      <line x1="380" y1="136" x2="380" y2="312"/>
+      <line x1="380" y1="312" x2="204" y2="312"/>
+      <line x1="204" y1="312" x2="204" y2="136"/>
+      <line x1="132" y1="208" x2="204" y2="136"/>
+      <line x1="308" y1="208" x2="380" y2="136"/>
+      <line x1="308" y1="384" x2="380" y2="312"/>
+      <line x1="132" y1="384" x2="204" y2="312"/>
+    </g>
+    <g stroke="#ffcf96" stroke-width="5" stroke-opacity=".45" stroke-dasharray="2 12" stroke-linecap="round">
+      <line x1="256" y1="260" x2="132" y2="208"/>
+      <line x1="256" y1="260" x2="308" y2="208"/>
+      <line x1="256" y1="260" x2="308" y2="384"/>
+      <line x1="256" y1="260" x2="132" y2="384"/>
+      <line x1="256" y1="260" x2="204" y2="136"/>
+      <line x1="256" y1="260" x2="380" y2="136"/>
+      <line x1="256" y1="260" x2="380" y2="312"/>
+      <line x1="256" y1="260" x2="204" y2="312"/>
+    </g>
+    <g fill="url(#atom)" opacity=".65"><circle cx="204" cy="136" r="17"/><circle cx="380" cy="136" r="17"/><circle cx="380" cy="312" r="17"/><circle cx="204" cy="312" r="17"/></g>
+    <g stroke="#b9a6f5" stroke-width="10" stroke-linecap="round">
+      <line x1="132" y1="208" x2="308" y2="208"/>
+      <line x1="308" y1="208" x2="308" y2="384"/>
+      <line x1="308" y1="384" x2="132" y2="384"/>
+      <line x1="132" y1="384" x2="132" y2="208"/>
+    </g>
+    <circle cx="256" cy="260" r="28" fill="#fff1dc"/>
+    <g fill="url(#atom)"><circle cx="132" cy="208" r="21"/><circle cx="308" cy="208" r="21"/><circle cx="308" cy="384" r="21"/><circle cx="132" cy="384" r="21"/></g>
 </svg>
