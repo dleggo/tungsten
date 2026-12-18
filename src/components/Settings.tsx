@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks'
-import { api } from '../api'
-import { logout, requireOnline } from '../actions'
-import { closeModal, errorToast, modal, settings, theme, toast, type Settings as S } from '../store'
+import { logout, requireWritable } from '../actions'
+import { closeModal, errorToast, me, modal, settings, theme, toast, type Settings as S } from '../store'
 import { formatDate } from '../util'
 import { commands, showKeys } from '../commands'
+import * as vault from '../vault'
+import { exportVault, importFolder, showChangePassword, showTrash } from './Account'
 import { Modal } from './Modal'
+import { showPeople } from './People'
 
 export function showSettings() {
   modal.value = <SettingsDialog />
@@ -24,10 +26,10 @@ function SettingsDialog() {
   const [saving, setSaving] = useState(false)
   const save = async (e: Event) => {
     e.preventDefault()
-    if (!requireOnline()) return
+    if (!requireWritable()) return
     setSaving(true)
     try {
-      settings.value = await api.saveSettings(draft)
+      settings.value = await vault.saveSettings(draft)
       toast('Settings saved')
       closeModal()
     } catch (err) {
@@ -46,6 +48,64 @@ function SettingsDialog() {
           </button>
         </div>
         <div class="settings-body">
+          <section>
+            <h4>Account</h4>
+            <div class="setting">
+              <div>
+                <div class="setting-label">
+                  {me.value?.username}
+                  {me.value?.admin && <span class="badge accent">admin</span>}
+                  {me.value?.active === false && <span class="badge danger">deactivated</span>}
+                </div>
+                <div class="setting-help">
+                  {me.value?.active === false
+                    ? 'An admin deactivated this account: your notes are all here and you can read and export them, but not change them.'
+                    : 'Your notes are encrypted on your devices. The server only ever stores ciphertext.'}
+                </div>
+              </div>
+              <button type="button" class="btn" onClick={showChangePassword}>
+                Change password
+              </button>
+            </div>
+            <div class="setting">
+              <div>
+                <div class="setting-label">Export</div>
+                <div class="setting-help">Download every note and attachment as a zip of plain files, readable by Obsidian or any editor.</div>
+              </div>
+              <button type="button" class="btn" onClick={exportVault}>
+                Export .zip
+              </button>
+            </div>
+            <div class="setting">
+              <div>
+                <div class="setting-label">Import a folder</div>
+                <div class="setting-help">Add an existing vault (from Obsidian, or Tungsten’s old data/vault). Nothing is overwritten: names that are taken are skipped.</div>
+              </div>
+              <button type="button" class="btn" onClick={importFolder}>
+                Choose folder…
+              </button>
+            </div>
+            <div class="setting">
+              <div>
+                <div class="setting-label">Recently deleted</div>
+                <div class="setting-help">Deleted notes and files, ready to restore.</div>
+              </div>
+              <button type="button" class="btn" onClick={showTrash}>
+                Show
+              </button>
+            </div>
+            {me.value?.admin && me.value.active && (
+              <div class="setting">
+                <div>
+                  <div class="setting-label">People</div>
+                  <div class="setting-help">Invite people, make admins, and deactivate accounts.</div>
+                </div>
+                <button type="button" class="btn" onClick={showPeople}>
+                  Manage
+                </button>
+              </div>
+            )}
+          </section>
           <section>
             <h4>Appearance</h4>
             <div class="setting">
@@ -104,7 +164,7 @@ function SettingsDialog() {
         </div>
         <div class="dialog-buttons spread">
           <button type="button" class="btn" onClick={logout}>
-            Log out
+            Sign out
           </button>
           <span>
             <button type="button" class="btn" onClick={closeModal}>

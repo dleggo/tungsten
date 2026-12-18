@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { api, ApiError } from '../api'
+import { useEffect, useRef } from 'preact/hooks'
 import { connectEvents, createNote, loadVault, openDaily } from '../actions'
 import { handleHotkey, openPalette } from '../commands'
 import { activeNote, openGraph } from '../layout'
 import { linkIndex } from '../links'
 import { noteText, saveStatus } from '../notes'
-import { authed, leftOpen, leftView, loaded, mobile, modal, online, rightOpen, rightView, theme, toasts } from '../store'
+import { resume } from '../session'
+import { authed, leftOpen, leftView, loaded, me, mobile, modal, online, rightOpen, rightView, theme, toasts } from '../store'
+import { Auth } from './Auth'
 import { ContextMenu } from './ContextMenu'
 import { FileTree, promptNewFolder } from './FileTree'
 import { Graph } from './Graph'
@@ -13,39 +14,6 @@ import { Icon } from './Icon'
 import { BacklinksPanel, focusSearch, SearchPanel } from './Panels'
 import { Panes } from './Panes'
 import { showSettings } from './Settings'
-
-function Login() {
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: Event) => {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await api.login(password)
-      authed.value = true
-      if (await loadVault()) connectEvents()
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 0 ? 'Can’t reach the server.' : (err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div class="login">
-      <form class="login-card" onSubmit={submit}>
-        <img src="/icons/icon.svg" alt="" width={56} height={56} />
-        <h1>Tungsten</h1>
-        <input class="text-input" type="password" placeholder="Password" autoComplete="current-password" autofocus value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
-        {error && <div class="login-error">{error}</div>}
-        <button class="btn btn-accent" disabled={busy || !password}>
-          {busy ? 'Unlocking…' : 'Unlock'}
-        </button>
-      </form>
-    </div>
-  )
-}
 
 function Ribbon() {
   const toggle = (view: 'files' | 'search') => {
@@ -168,6 +136,11 @@ function StatusBar() {
           <Icon name="offline" size={13} /> Offline · read-only
         </span>
       )}
+      {online.value && me.value?.active === false && (
+        <span class="status-offline" title="An admin deactivated this account. Your notes are all here; you can read and export them, but not change them.">
+          Account deactivated · read-only
+        </span>
+      )}
       <span class="spacer" />
       {path && (
         <>
@@ -237,7 +210,14 @@ export function App() {
       if (w) document.documentElement.style.setProperty(`--${side}-width`, w + 'px')
     }
     addEventListener('keydown', handleHotkey, true)
-    loadVault().then(
+    // An invite link shows the sign-up screen even on a device someone's signed in on.
+    const inviting = /[#&]invite=/.test(location.hash)
+    ;(inviting ? Promise.resolve(false) : resume())
+      .then((unlocked) => {
+        if (!unlocked) return void (authed.value = false)
+        return loadVault()
+      })
+      .then(
       (ok) => {
         if (!ok) return
         connectEvents()
@@ -252,7 +232,8 @@ export function App() {
     return () => removeEventListener('keydown', handleHotkey, true)
   }, [])
 
-  if (authed.value === false) return <Login />
+  if (authed.value === false) return <Auth />
+  if (authed.value === null && !loaded.value) return <div class="loading">Unlocking…</div>
   if (!loaded.value) return <div class="loading">{online.value ? 'Loading…' : 'Offline, and this device has no saved copy of your notes yet.'}</div>
 
   const m = mobile.value

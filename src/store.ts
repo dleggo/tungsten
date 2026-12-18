@@ -38,11 +38,17 @@ export const allFolders = computed(() => {
   return out
 })
 
+export type Account = { id: string; username: string; admin: boolean; active: boolean; created: number }
+
+/** null until we know; false shows the sign-in screen. */
 export const authed = signal<boolean | null>(null)
+export const me = signal<Account | null>(null)
 export const loaded = signal(false)
 export const online = signal(navigator.onLine)
-apiHooks.unauthorized = () => (authed.value = false)
+/** Edits need the server, and an account that hasn't been deactivated. */
+export const writable = computed(() => online.value && me.value?.active !== false)
 apiHooks.network = (up) => (online.value = up)
+apiHooks.deactivated = () => me.value && me.value.active && (me.value = { ...me.value, active: false })
 addEventListener('offline', () => (online.value = false))
 
 // ── UI state ─────────────────────────────────────────────────────────────────

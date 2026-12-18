@@ -5,7 +5,8 @@
 import { signal } from '@preact/signals'
 import { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { api, ApiError } from './api'
+import { ApiError } from './api'
+import * as vault from './vault'
 import { remoteEdit } from './editor/setup'
 import { bump, errorToast, files, online, toast, type FileEntry } from './store'
 import { dirname, formatDate, join, minimalChange, stem, within } from './util'
@@ -78,13 +79,15 @@ async function save(s: Session, snapshot = false): Promise<void> {
   const text = s.text
   s.inflight = (async () => {
     try {
-      const r = await api.saveNote(s.path, text, s.base, snapshot)
+      const r = await vault.saveNote(s.path, text, s.base, snapshot)
       s.base = r.hash
       if (s.text === text) s.dirty = false
-      files.set(s.path, { path: s.path, size: r.size, mtime: r.mtime, hash: r.hash, content: text })
+      files.set(s.path, r)
       bump()
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) await conflict(s, e.body?.current ?? null)
+      // Deactivated: nothing can be saved, so don't keep retrying.
+      else if (e instanceof ApiError && e.status === 403) errorToast(e)
       else {
         if (online.peek()) errorToast(e)
         s.timer = setTimeout(() => save(s), 5000)
@@ -104,7 +107,7 @@ async function save(s: Session, snapshot = false): Promise<void> {
 async function conflict(s: Session, current: FileEntry | null) {
   const name = `${stem(s.path)} (conflict ${formatDate(new Date(), 'YYYY-MM-DD HHmm')})`
   try {
-    await api.saveNote(join(dirname(s.path), name + '.md'), s.text, null)
+    files.set(join(dirname(s.path), name + '.md'), await vault.saveNote(join(dirname(s.path), name + '.md'), s.text, null))
   } catch (e) {
     errorToast(e)
     return
@@ -127,9 +130,16 @@ export const hasUnsaved = () => [...sessions.values()].some((s) => s.dirty)
 // ── changes from elsewhere ───────────────────────────────────────────────────
 
 export function remoteChange(f: FileEntry) {
+  const prev = files.get(f.path)
   files.set(f.path, f)
   const s = sessions.get(f.path)
-  if (s && !s.dirty && !s.inflight && f.hash !== s.base) {
+  if (!s) return
+  // Same text at a new version (it was renamed or moved): edits carry on from there.
+  if (prev && s.base === prev.hash && f.content != null && f.content === prev.content) {
+    s.base = f.hash
+    return
+  }
+  if (!s.dirty && !s.inflight && f.hash !== s.base) {
     s.text = f.content ?? ''
     s.base = f.hash
     for (const [v, p] of liveViews) if (p === f.path) setViewText(v, s.text)

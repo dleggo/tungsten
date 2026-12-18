@@ -1523,6 +1523,91 @@ mark {
 .setting-label {
   font-weight: 500;
 }
+.setting > .btn {
+  justify-self: end;
+}
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.badge.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge.danger {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+.people,
+.trash {
+  width: min(680px, 100%);
+  max-height: min(80vh, 760px);
+}
+.modal-backdrop:has(.people),
+.modal-backdrop:has(.trash) {
+  padding-top: 6vh;
+}
+.people-intro {
+  margin: 14px 0 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.invite-form {
+  display: flex;
+  gap: 8px;
+}
+.invite-form .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.invite-link {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+}
+.invite-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.invite-url code {
+  flex: 1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.import-progress {
+  width: 100%;
+  margin-top: 12px;
+  accent-color: var(--accent);
+}
 .setting-help {
   font-size: 12.5px;
   color: var(--text-muted);
@@ -1675,6 +1760,71 @@ mark {
   color: var(--danger);
   font-size: 13px;
   align-self: flex-start;
+}
+.login-card.wide {
+  width: min(460px, 100%);
+}
+.login-sub {
+  margin: -6px 0 4px;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.login-field .text-input {
+  width: 100%;
+}
+.login-field small {
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.text-input.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.login-link {
+  font-size: 13px;
+}
+.login-note {
+  margin: 2px 0 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.45;
+}
+.login-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.login-card .login-row .btn {
+  flex: 1;
+}
+.login-check {
+  align-self: flex-start;
+  font-size: 13px;
+}
+.recovery-key {
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text-normal);
+  font: 600 16px/1.7 var(--font-mono);
+  letter-spacing: 0.03em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 /* ── Phones ────────────────────────────────────────────────────────────────── */

@@ -2,7 +2,7 @@
 import { h } from 'preact'
 import { createNote, insertTemplate, logout, openDaily, templateFiles, expandTo, openLink } from './actions'
 import { activeNote, activePath, closeTab, cycleTab, navigate, openGraph, openPath, splitActive } from './layout'
-import { closeModal, files, leftOpen, leftView, modal, rightOpen, rightView, theme, mobile, searchQuery } from './store'
+import { closeModal, files, leftOpen, leftView, me, modal, rightOpen, rightView, theme, mobile, searchQuery } from './store'
 import { basename, dirname, isMac, isNote, stem } from './util'
 import { Picker, type PickItem } from './components/Modal'
 import { Icon } from './components/Icon'
@@ -10,6 +10,8 @@ import { activeView } from './components/Panes'
 import { showHistory } from './components/History'
 import { pickMoveTarget, promptDelete, promptNewFolder, promptRename } from './components/FileTree'
 import { showSettings } from './components/Settings'
+import { exportVault, importFolder, showChangePassword, showTrash } from './components/Account'
+import { showPeople } from './components/People'
 import { focusSearch } from './components/Panels'
 
 export type Command = { id: string; name: string; keys?: string; run: () => void; when?: () => boolean }
@@ -67,7 +69,12 @@ export const commands: Command[] = [
   },
   { id: 'theme', name: 'Toggle light / dark theme', run: () => (theme.value = theme.value === 'dark' ? 'light' : 'dark') },
   { id: 'settings', name: 'Open settings', keys: 'Mod+,', run: () => showSettings() },
-  { id: 'logout', name: 'Log out', run: () => logout() },
+  { id: 'trash', name: 'Show recently deleted', run: () => showTrash() },
+  { id: 'export', name: 'Export all notes as a zip', run: () => exportVault() },
+  { id: 'import', name: 'Import a folder', run: () => importFolder() },
+  { id: 'password', name: 'Change password', run: () => showChangePassword() },
+  { id: 'people', name: 'Manage people', run: () => showPeople(), when: () => !!me.value?.admin && me.value.active },
+  { id: 'logout', name: 'Sign out', run: () => logout() },
 ]
 
 // ── hotkeys ──────────────────────────────────────────────────────────────────

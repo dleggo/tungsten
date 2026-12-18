@@ -1,8 +1,16 @@
-// Thin fetch wrapper for the server API. Every request carries X-Tungsten
-// (the server's CSRF check) and this tab's client id, so the server can tag
+// Talking to the server. It lives on its own origin (VITE_API_URL, set at build
+// time; empty means this origin, as with the dev proxy), so these are plain
+// cross-origin requests carrying the session token, with no cookies involved.
+// Every request also carries this tab's client id, so the server can tag
 // change events with who caused them and we can ignore our own echoes.
 
+export const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+
 export const clientId = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+let token: string | null = null
+export const setToken = (t: string | null) => void (token = t)
+export const authHeader = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {})
 
 export class ApiError extends Error {
   status: number
@@ -14,23 +22,26 @@ export class ApiError extends Error {
   }
 }
 
-/** Set by the store: called on 401s and on network loss/recovery. */
+/** Set by the store: called on 401s, on network loss/recovery, and when the account turns out deactivated. */
 export const apiHooks = {
   unauthorized: () => {},
   network: (_online: boolean) => {},
+  deactivated: () => {},
 }
 
-async function request<T = any>(method: string, url: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'X-Tungsten': '1', 'X-Client-Id': clientId }
+export async function request<T = any>(method: string, path: string, body?: unknown, opts: { raw?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { 'X-Client-Id': clientId, ...authHeader() }
   let payload: BodyInit | undefined
-  if (body instanceof Blob) payload = body
-  else if (body !== undefined) {
+  if (body instanceof Uint8Array) {
+    headers['Content-Type'] = 'application/octet-stream'
+    payload = body as Uint8Array<ArrayBuffer>
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
   let res: Response
   try {
-    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' })
+    res = await fetch(API + path, { method, headers, body: payload })
   } catch {
     apiHooks.network(false)
     throw new ApiError(0, 'You are offline')
@@ -38,27 +49,38 @@ async function request<T = any>(method: string, url: string, body?: unknown): Pr
   // The service worker marks responses it answered from cache.
   // A 502/530 means the tunnel is up but the server isn't: as good as offline.
   apiHooks.network(!res.headers.get('X-From-Cache') && res.status < 502)
+  if (res.ok && opts.raw) return new Uint8Array(await res.arrayBuffer()) as T
   const data = (res.headers.get('content-type') ?? '').includes('json') ? await res.json() : await res.text()
-  if (res.status === 401 && !url.endsWith('/login')) apiHooks.unauthorized()
+  if (res.status === 401 && token) apiHooks.unauthorized()
+  if (res.status === 403 && data?.deactivated) apiHooks.deactivated()
   if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText, data)
   return data
 }
 
-const q = encodeURIComponent
-
-export const api = {
-  vault: () => request('GET', '/api/vault'),
-  saveNote: (path: string, content: string, baseHash: string | null | undefined, snapshot = false) =>
-    request<{ path: string; hash: string; mtime: number; size: number }>('PUT', '/api/note', { path, content, baseHash, snapshot }),
-  upload: (path: string, blob: Blob) => request<{ path: string }>('PUT', `/api/upload?path=${q(path)}`, blob),
-  rename: (from: string, to: string) => request('POST', '/api/rename', { from, to }),
-  remove: (path: string) => request('POST', '/api/delete', { path }),
-  mkdir: (path: string) => request('POST', '/api/folder', { path }),
-  history: (path: string) => request<{ id: string; time: number; size: number }[]>('GET', `/api/history?path=${q(path)}`),
-  historyVersion: (path: string, id: string) => request<{ content: string }>('GET', `/api/history/version?path=${q(path)}&id=${q(id)}`),
-  saveSettings: (s: object) => request('PUT', '/api/settings', s),
-  login: (password: string) => request('POST', '/api/login', { password }),
-  logout: () => request('POST', '/api/logout'),
+/**
+ * Live updates as server-sent events, read from a fetch stream (EventSource
+ * can't send the token). Resolves with 0 when the stream ends, or the HTTP
+ * status if it couldn't start.
+ */
+export async function streamEvents(onOpen: () => void, onEvent: (e: any) => void, signal: AbortSignal): Promise<number> {
+  const res = await fetch(API + '/api/events', { headers: { ...authHeader(), Accept: 'text/event-stream' }, signal, cache: 'no-store' })
+  if (!res.ok || !res.body) return res.status
+  onOpen()
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return 0
+    buf += value
+    for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
+      const data = buf
+        .slice(0, i)
+        .split('\n')
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trimStart())
+        .join('\n')
+      buf = buf.slice(i + 2)
+      if (data) onEvent(JSON.parse(data))
+    }
+  }
 }
-
-export const fileUrl = (path: string, hash?: string) => `/api/file?path=${q(path)}${hash ? `&v=${q(hash)}` : ''}`

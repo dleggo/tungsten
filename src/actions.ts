@@ -1,14 +1,20 @@
 // Things the user does to the vault: create, open, rename (rewriting links),
 // delete, upload, daily notes and templates. Plus keeping in sync with the server.
 import type { EditorView } from '@codemirror/view'
-import { api, clientId, fileUrl, ApiError } from './api'
+import { apiHooks, authHeader, clientId, streamEvents, ApiError } from './api'
 import { linkIndex, linkText, resolve, splitLink, type Link } from './links'
 import { layout, forgetPath, openPath, retarget, pruneMissing, type OpenOptions } from './layout'
 import { liveViews, noteText, remoteChange, remoteDelete, remoteRename, saveAll, hasUnsaved, writeText } from './notes'
-import { allFolders, authed, bump, errorToast, explicitFolders, files, loaded, online, settings, toast, expanded, vaultRev, type FileEntry } from './store'
-import { applyTemplate, basename, dirname, extOf, formatDate, isImage, isNote, join, stem, within } from './util'
+import { refreshAccount, setAccount, signOut } from './session'
+import { allFolders, authed, bump, errorToast, explicitFolders, files, loaded, me, online, settings, toast, expanded, vaultRev, type Account, type FileEntry } from './store'
+import { applyTemplate, basename, dirname, extOf, formatDate, isNote, join, stem, within } from './util'
+import * as vault from './vault'
 
-export function requireOnline() {
+export function requireWritable() {
+  if (me.value?.active === false) {
+    toast('Your account has been deactivated, so your notes are read-only. You can still export them from Settings.', 'error', 6000)
+    return false
+  }
   if (online.value) return true
   toast('Offline: notes are read-only until you reconnect.', 'error')
   return false
@@ -31,13 +37,12 @@ export function expandTo(path: string) {
 // ── creating and opening ─────────────────────────────────────────────────────
 
 export async function createNote(opts: { folder?: string; name?: string; content?: string } & OpenOptions = {}) {
-  if (!requireOnline()) return null
+  if (!requireWritable()) return null
   const folder = opts.folder ?? settings.value.newNoteFolder
   const path = uniquePath(join(folder, (opts.name ?? 'Untitled') + '.md'))
   const content = opts.content ?? ''
   try {
-    const r = await api.saveNote(path, content, null)
-    files.set(path, { path, size: r.size, mtime: r.mtime, hash: r.hash, content })
+    files.set(path, await vault.saveNote(path, content, null))
     bump()
     expandTo(path)
     openPath(path, { newTab: opts.newTab, split: opts.split, jump: opts.name ? undefined : { focusTitle: true } })
@@ -72,21 +77,21 @@ export function templateFiles() {
 }
 
 export function insertTemplate(template: string, view: EditorView) {
-  if (view.state.readOnly) return void requireOnline()
+  if (view.state.readOnly) return void requireWritable()
   view.dispatch(view.state.replaceSelection(applyTemplate(noteText(template), stem(liveViews.get(view) ?? ''))))
   view.focus()
 }
 
 export async function uploadFiles(list: File[], view: EditorView | null, folder = settings.value.attachmentsFolder) {
-  if (!requireOnline()) return
+  if (!requireWritable()) return
   const links: string[] = []
   for (const file of list) {
     const ext = extOf(file.name) || '.' + (file.type.split('/')[1] ?? 'bin').replace('jpeg', 'jpg').replace('svg+xml', 'svg')
     // Clipboard images arrive as "image.png"; give them Obsidian-style names.
     const name = !file.name || /^image\.\w+$/i.test(file.name) ? `Pasted image ${formatDate(new Date(), 'YYYYMMDDHHmmss')}${ext}` : file.name
     try {
-      const r = await api.upload(join(folder, name), file)
-      files.set(r.path, { path: r.path, size: file.size, mtime: Date.now(), hash: `up-${Date.now()}` })
+      const r = await vault.upload(join(folder, name), file)
+      files.set(r.path, r)
       bump()
       links.push(`${file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(name) ? '!' : ''}[[${linkText(r.path)}]]`)
     } catch (e) {
@@ -111,7 +116,7 @@ function renameFolders(from: string, to: string) {
 /** Rename or move a file or folder, then fix links that pointed into it. */
 export async function renamePath(from: string, to: string) {
   if (from === to) return true
-  if (!requireOnline()) return false
+  if (!requireWritable()) return false
   if ((files.has(to) || allFolders.value.has(to)) && from.toLowerCase() !== to.toLowerCase()) {
     toast('Something with that name already exists there.', 'error')
     return false
@@ -124,13 +129,15 @@ export async function renamePath(from: string, to: string) {
     const hits = links.filter((l) => l.path && within(l.path, from)).map((l) => ({ ...l }))
     if (hits.length) affected.push({ source, links: hits })
   }
+  let moved: FileEntry[]
   try {
-    await api.rename(from, to)
+    moved = await vault.rename(from, to)
   } catch (e) {
     errorToast(e)
     return false
   }
   remoteRename(from, to)
+  for (const f of moved) remoteChange(f)
   retarget(from, to)
   renameFolders(from, to)
   bump()
@@ -159,9 +166,9 @@ export async function renamePath(from: string, to: string) {
 }
 
 export async function deletePath(path: string) {
-  if (!requireOnline()) return
+  if (!requireWritable()) return
   try {
-    await api.remove(path)
+    await vault.remove(path)
   } catch (e) {
     return errorToast(e)
   }
@@ -169,13 +176,13 @@ export async function deletePath(path: string) {
   forgetPath(path)
   for (const d of [...explicitFolders]) if (within(d, path)) explicitFolders.delete(d)
   bump()
-  toast(`Moved "${basename(path)}" to the trash`)
+  toast(`Deleted "${basename(path)}". Restore it from Settings → Recently deleted.`)
 }
 
 export async function createFolder(path: string) {
-  if (!requireOnline()) return
+  if (!requireWritable()) return
   try {
-    await api.mkdir(path)
+    await vault.mkdir(path)
     explicitFolders.add(path)
     expandTo(path + '/x')
     bump()
@@ -186,21 +193,16 @@ export async function createFolder(path: string) {
 
 export async function logout() {
   await saveAll()
-  await api.logout().catch(() => {})
-  if ('caches' in window) await caches.delete('tungsten-data')
-  localStorage.removeItem('tungsten.layout')
-  location.reload()
+  await signOut()
 }
 
 // ── staying in sync ──────────────────────────────────────────────────────────
 
-type Snapshot = { files: FileEntry[]; folders: string[]; settings: typeof settings.value }
-
-/** Fetch the whole vault and merge it in. Resolves true once there's something to show. */
+/** Fetch and decrypt the whole vault and merge it in. Resolves true once there's something to show. */
 export async function loadVault(): Promise<boolean> {
-  let data: Snapshot
+  let data: vault.Snapshot
   try {
-    data = await api.vault()
+    data = await vault.snapshot()
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) authed.value = false
     else if (!loaded.value) throw e
@@ -219,20 +221,27 @@ export async function loadVault(): Promise<boolean> {
   bump()
   pruneMissing((p) => files.has(p))
   loaded.value = true
-  if (online.value)
-    navigator.serviceWorker?.controller?.postMessage({ type: 'warm', urls: [...files.values()].filter((f) => isImage(f.path)).map((f) => fileUrl(f.path, f.hash)) })
+  // Keep every image's encrypted bytes on this device, for reading offline.
+  if (online.value) navigator.serviceWorker?.controller?.postMessage({ type: 'warm', urls: vault.imageBlobUrls(), headers: authHeader() })
   return true
 }
 
-type ServerEvent =
-  | { type: 'change'; file: FileEntry; origin?: string }
-  | { type: 'delete'; path: string; folder: boolean; origin?: string }
-  | { type: 'rename'; from: string; to: string; origin?: string }
-  | { type: 'folder'; path: string; origin?: string }
-  | { type: 'settings'; settings: typeof settings.value; origin?: string }
+type ServerEvent = ({ type: 'items'; origin?: string } & vault.ServerItems) | { type: 'account'; user: Account }
 
-function onEvent(e: ServerEvent) {
-  if (e.origin === clientId) return
+// Events are decrypted asynchronously; handle them strictly in order.
+let eventQueue = Promise.resolve()
+function onServerEvent(e: ServerEvent) {
+  eventQueue = eventQueue
+    .then(async () => {
+      if (e.type === 'account') return setAccount(e.user)
+      if (e.type !== 'items' || e.origin === clientId) return
+      for (const change of await vault.changesFrom(e)) applyChange(change)
+      bump()
+    })
+    .catch((err) => console.warn('tungsten: couldn’t apply a change from the server:', err))
+}
+
+function applyChange(e: vault.Change) {
   switch (e.type) {
     case 'change':
       remoteChange(e.file)
@@ -251,46 +260,54 @@ function onEvent(e: ServerEvent) {
       explicitFolders.add(e.path)
       break
     case 'settings':
-      settings.value = e.settings
+      settings.value = { ...settings.value, ...e.settings }
       return
   }
-  bump()
 }
 
 /** Live updates over server-sent events; a reconnect reloads the vault to catch anything missed. */
-let connected = false
-export function connectEvents() {
-  if (connected) return
-  connected = true
-  let source: EventSource | null = null
-  let missed = false
-  let retry: ReturnType<typeof setTimeout> | undefined
-  const open = () => {
-    source?.close()
-    source = new EventSource('/api/events')
-    source.onopen = () => {
-      online.value = true
-      if (missed) loadVault()
-      missed = false
-    }
-    source.onmessage = (m) => onEvent(JSON.parse(m.data))
-    source.onerror = () => {
-      missed = true
-      online.value = false
-      // EventSource can't see a 401; ask the API, which can (and flips `authed` if so).
-      if (source?.readyState === EventSource.CLOSED) {
-        clearTimeout(retry)
-        retry = setTimeout(() => api.vault().then(open, () => authed.value !== false && (retry = setTimeout(open, 5000))), 2000)
-      }
-    }
+let stream: AbortController | null = null
+let streaming = false
+let missed = false
+let retry: ReturnType<typeof setTimeout> | undefined
+
+async function openStream() {
+  stream?.abort()
+  clearTimeout(retry)
+  const ctrl = (stream = new AbortController())
+  let status = 0
+  try {
+    status = await streamEvents(
+      () => {
+        streaming = true
+        online.value = true
+        if (missed) loadVault()
+        missed = false
+        refreshAccount()
+      },
+      onServerEvent,
+      ctrl.signal,
+    )
+  } catch {
+    if (ctrl.signal.aborted) return
   }
-  open()
-  // Coming back to a backgrounded phone app: make sure we're current.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveAll()
-    else if (source?.readyState !== EventSource.OPEN) open()
-  })
+  if (ctrl !== stream) return
+  streaming = false
+  missed = true
+  if (status === 401) return apiHooks.unauthorized()
+  online.value = false
+  retry = setTimeout(openStream, 3000)
 }
+
+export function connectEvents() {
+  if (!streaming) openStream()
+}
+
+// Coming back to a backgrounded phone app: make sure we're current.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveAll()
+  else if (stream && !streaming && authed.value) openStream()
+})
 
 export const openPathsNow = () => new Set(layout.value.panes.flatMap((p) => p.tabs.map((t) => t.path).filter(Boolean) as string[]))
 export { vaultRev }

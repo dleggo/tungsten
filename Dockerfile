@@ -1,18 +1,8 @@
 # syntax=docker/dockerfile:1
-# ─── build the frontend ───────────────────────────────────────────────────────
-FROM node:26-slim AS build
-WORKDIR /app
-# Dependencies first, so a code-only change doesn't reinstall them.
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY index.html vite.config.ts tsconfig.json ./
-COPY public ./public
-COPY src ./src
-RUN npm run build
-
-# ─── runtime ──────────────────────────────────────────────────────────────────
+# The API server only: the web app is built and hosted separately (see
+# wrangler.jsonc), so this image never serves the code that handles your keys.
 # The server uses only Node built-ins (Node runs its TypeScript directly), so
-# the image is just Node, the server's files and the built frontend.
+# the image is just Node and the server's files.
 FROM node:26-slim
 ENV NODE_ENV=production \
     DATA_DIR=/data \
@@ -23,7 +13,6 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY package.json ./
 COPY server ./server
-COPY --from=build /app/dist ./dist
 # Run unprivileged as the image's `node` user (uid 1000, the usual first host
 # user), so files in the bind-mounted ./data land owned by you, not root.
 RUN mkdir -p /data && chown node:node /data

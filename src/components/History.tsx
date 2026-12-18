@@ -1,12 +1,12 @@
 // Version history for one note: the server's snapshots, a diff against the
 // current text, and restore (which itself snapshots the current text first).
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { api } from '../api'
-import { requireOnline } from '../actions'
+import { requireWritable } from '../actions'
 import { noteText, writeText } from '../notes'
 import { closeModal, errorToast, modal, online, toast } from '../store'
 import { diffLines, stem, timeAgo } from '../util'
 import { Modal } from './Modal'
+import * as vault from '../vault'
 
 export function showHistory(path: string) {
   modal.value = <History path={path} />
@@ -21,7 +21,7 @@ function History({ path }: { path: string }) {
   const [showDiff, setShowDiff] = useState(true)
 
   useEffect(() => {
-    api.history(path).then(
+    vault.history(path).then(
       (v) => {
         setVersions(v)
         if (v[0]) setSel(v[0].id)
@@ -36,14 +36,14 @@ function History({ path }: { path: string }) {
   useEffect(() => {
     if (!sel) return
     setText(null)
-    api.historyVersion(path, sel).then((r) => setText(r.content), errorToast)
+    vault.historyVersion(path, sel).then((r) => setText(r.content), errorToast)
   }, [sel])
 
   const current = noteText(path)
   const diff = useMemo(() => (text != null && showDiff ? diffLines(text, current) : null), [text, current, showDiff])
 
   const restore = async () => {
-    if (text == null || !requireOnline()) return
+    if (text == null || !requireWritable()) return
     await writeText(path, text, true)
     closeModal()
     toast('Restored. The version you replaced is in history too.')

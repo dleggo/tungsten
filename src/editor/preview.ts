@@ -5,7 +5,7 @@ import { EditorState, StateEffect, StateField, type Range } from '@codemirror/st
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
-import { fileUrl } from '../api'
+import { fileUrl } from '../vault'
 import { resolve, section, splitLink } from '../links'
 import { calloutKind, renderInto } from '../markdown'
 import { files } from '../store'
@@ -93,17 +93,19 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+/** An image from the web (`src` is a URL), or from the vault (`src` is its path, decrypted on demand). */
 class ImageWidget extends WidgetType {
-  constructor(readonly src: string, readonly alt: string, readonly size?: { width: string; height?: string }) {
+  constructor(readonly src: string, readonly alt: string, readonly size?: { width: string; height?: string }, readonly local = false, readonly hash = '') {
     super()
   }
   eq(o: ImageWidget) {
-    return o.src === this.src && o.alt === this.alt && o.size?.width === this.size?.width && o.size?.height === this.size?.height
+    return o.src === this.src && o.alt === this.alt && o.size?.width === this.size?.width && o.size?.height === this.size?.height && o.local === this.local && o.hash === this.hash
   }
   toDOM(view: EditorView) {
     const img = document.createElement('img')
     img.className = 'cm-image'
-    img.src = this.src
+    if (!this.local) img.src = this.src
+    else fileUrl(this.src)?.then((url) => (img.src = url), () => img.classList.add('is-broken'))
     img.alt = this.alt
     if (this.size) {
       img.width = Number(this.size.width)
@@ -126,25 +128,25 @@ class MediaWidget extends WidgetType {
   }
   toDOM() {
     const ext = extOf(this.path)
-    const src = fileUrl(this.path, this.hash)
+    const url = fileUrl(this.path)
     if (/\.(mp3|wav|ogg|m4a|flac)$/.test(ext)) {
       const a = document.createElement('audio')
       a.controls = true
-      a.src = src
+      url?.then((u) => (a.src = u), () => {})
       a.className = 'cm-media'
       return a
     }
     if (/\.(mp4|webm|mov)$/.test(ext)) {
       const v = document.createElement('video')
       v.controls = true
-      v.src = src
+      url?.then((u) => (v.src = u), () => {})
       v.className = 'cm-media'
       return v
     }
     const a = document.createElement('a')
     a.className = 'cm-file-chip'
-    a.href = src
-    a.target = '_blank'
+    a.download = basename(this.path)
+    url?.then((u) => (a.href = u), () => {})
     a.textContent = '📎 ' + basename(this.path)
     return a
   }
@@ -328,13 +330,15 @@ function build(state: EditorState): DecorationSet {
           if (!url) return false
           const marks = node.getChildren('LinkMark')
           const [alt, size = ''] = (marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : '').split('|')
-          let src = doc.sliceString(url.from, url.to)
-          if (!/^(https?|data|blob):/i.test(src)) {
+          const src = doc.sliceString(url.from, url.to)
+          let widget: ImageWidget
+          if (/^(https?|data|blob):/i.test(src)) widget = new ImageWidget(src, alt, sizeOf(size))
+          else {
             const p = resolve(src, editorPath)
             if (!p) return false
-            src = fileUrl(p, files.get(p)?.hash)
+            widget = new ImageWidget(p, alt, sizeOf(size), true, files.get(p)?.hash)
           }
-          out.push(Decoration.replace({ widget: new ImageWidget(src, alt, sizeOf(size)) }).range(n.from, n.to))
+          out.push(Decoration.replace({ widget }).range(n.from, n.to))
           return false
         }
 
@@ -454,7 +458,7 @@ function build(state: EditorState): DecorationSet {
     if (path && !isNote(path)) {
       if (touches(node.from, node.to)) return raw()
       const hash = files.get(path)?.hash ?? ''
-      const widget = isImage(path) ? new ImageWidget(fileUrl(path, hash), target, sizeOf(alias)) : new MediaWidget(path, hash)
+      const widget = isImage(path) ? new ImageWidget(path, target, sizeOf(alias), true, hash) : new MediaWidget(path, hash)
       out.push(Decoration.replace({ widget }).range(node.from, node.to))
       return
     }

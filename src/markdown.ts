@@ -2,10 +2,9 @@
 // edited: embedded notes, tables, hover previews and history.
 import { Marked, type Tokens } from 'marked'
 import DOMPurify from 'dompurify'
-import { fileUrl } from './api'
 import { resolve, splitLink } from './links'
-import { files } from './store'
 import { basename, isImage, isNote, stem } from './util'
+import { fileUrl } from './vault'
 
 let currentFrom: string | undefined
 
@@ -30,7 +29,7 @@ marked.use({
       renderer(tok) {
         const { target, subpath, alias } = splitLink(tok.inner)
         const path = resolve(target, currentFrom)
-        if (tok.embed && path && isImage(path)) return `<img src="${esc(fileUrl(path, files.get(path)?.hash))}" alt="${esc(target)}"${sizeAttr(alias)}>`
+        if (tok.embed && path && isImage(path)) return `<img data-attachment="${esc(path)}" alt="${esc(target)}"${sizeAttr(alias)}>`
         const text = alias || (tok.embed ? (path ? stem(path) : target) : tok.inner.split('|')[0]) || subpath
         const cls = 'internal-link' + (path ? '' : ' is-unresolved') + (tok.embed ? ' embed-link' : '')
         return `<a href="#" class="${cls}" data-target="${esc(target + subpath)}">${esc(text)}</a>`
@@ -65,11 +64,9 @@ marked.use({
   renderer: {
     image({ href, title, text }: Tokens.Image) {
       const [alt, size = ''] = text.split('|')
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
-        const path = resolve(href, currentFrom)
-        if (path) href = fileUrl(path, files.get(path)?.hash)
-      }
-      return `<img src="${esc(href)}" alt="${esc(alt)}"${title ? ` title="${esc(title)}"` : ''}${sizeAttr(size)}>`
+      const path = /^[a-z][a-z0-9+.-]*:/i.test(href) ? null : resolve(href, currentFrom)
+      const src = path ? `data-attachment="${esc(path)}"` : `src="${esc(href)}"`
+      return `<img ${src} alt="${esc(alt)}"${title ? ` title="${esc(title)}"` : ''}${sizeAttr(size)}>`
     },
     link({ href, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens)
@@ -85,7 +82,8 @@ export function renderInto(el: HTMLElement, md: string, from?: string) {
   // Frontmatter isn't content; drop it from rendered views.
   md = md.replace(/^---\s*\n[\s\S]*?\n(---|\.\.\.)\s*(\n|$)/, '')
   const html = marked.parse(md, { async: false }) as string
-  el.innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'data-target', 'data-tag'] })
+  el.innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'data-target', 'data-tag', 'data-attachment'] })
+  fillAttachments(el)
   for (const bq of el.querySelectorAll('blockquote')) {
     const p = bq.firstElementChild
     const m = p?.tagName === 'P' ? /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)\n?/.exec(p.innerHTML) : null
@@ -102,6 +100,15 @@ export function renderInto(el: HTMLElement, md: string, from?: string) {
     bq.replaceWith(callout)
   }
   currentFrom = undefined
+}
+
+/** Point images from the vault at their decrypted files, each as soon as it's ready. */
+export function fillAttachments(root: HTMLElement) {
+  for (const img of root.querySelectorAll<HTMLImageElement>('img[data-attachment]'))
+    fileUrl(img.dataset.attachment!)?.then(
+      (url) => (img.src = url),
+      () => img.classList.add('is-broken'),
+    )
 }
 
 /** Obsidian's callout aliases, collapsed to the handful of colors we style. */

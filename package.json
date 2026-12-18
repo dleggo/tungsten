@@ -3,11 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A self-hosted, Obsidian-style notes app",
+  "description": "A self-hosted, Obsidian-style notes app with end-to-end encryption",
   "scripts": {
     "dev": "vite",
     "dev:server": "node --env-file-if-exists=.env --watch server/index.ts",
     "build": "vite build",
+    "deploy": "TUNGSTEN_SERVER=${TUNGSTEN_SERVER:-https://tungsten-server.dalix.dev} vite build && npx --yes wrangler@4 deploy",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "check": "tsc --noEmit -p . && tsc --noEmit -p server"
   },
@@ -29,6 +30,7 @@
     "@preact/signals": "^2.12.0",
     "d3-force": "^3.0.1",
     "dompurify": "^3.5.1",
+    "hash-wasm": "^4.13.0",
     "marked": "^18.4.2",
     "preact": "^11.3.0"
   },

@@ -1,11 +1,13 @@
-# Tungsten: self-hosted, Obsidian-style notes.
+# Tungsten's API server: accounts and end-to-end encrypted storage.
 #
-#   cp .env.example .env     # set TUNGSTEN_PASSWORD and TUNNEL_TOKEN
+#   cp .env.example .env     # set TUNNEL_TOKEN
 #   mkdir -p data            # so the bind mount is owned by you, not root
 #   docker compose up -d --build
+#   docker compose logs app  # the setup code for the first (admin) account
 #
-# In the Cloudflare Zero Trust dashboard, point the tunnel's public hostname at
-# http://app:8740. Notes live in ./data/vault as plain markdown files.
+# In the Cloudflare Zero Trust dashboard, point the tunnel's public hostname
+# for the API at http://app:8740. The web app itself is a Cloudflare Worker
+# (npm run deploy). ./data holds only ciphertext and account records.
 name: tungsten
 
 services:
@@ -15,6 +17,8 @@ services:
     env_file: .env
     environment:
       DATA_DIR: /data
+      # The web app's address: the only origin browsers may call the API from.
+      TUNGSTEN_CLIENT_ORIGIN: ${TUNGSTEN_CLIENT_ORIGIN:-https://tungsten.dalix.dev}
     volumes:
       - ./data:/data
     ports:

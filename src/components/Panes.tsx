@@ -4,14 +4,13 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { fileUrl } from '../api'
-import { createNote, openDaily, renamePath, requireOnline } from '../actions'
+import { createNote, openDaily, renamePath, requireWritable } from '../actions'
 import { createEditorState, readOnly, refreshPreview, remoteEdit, setNotePath } from '../editor/setup'
 import { activate, closeOtherTabs, closeTab, focusPane, jumps, jumpTick, layout, moveTab, navigate, openPath, splitActive, type Pane, type Tab } from '../layout'
 import { headingLine } from '../links'
 import { liveViews, session } from '../notes'
 import { parseQuery } from '../search'
-import { files, leftOpen, mobile, online, rightOpen, toast, vaultRev } from '../store'
+import { files, leftOpen, mobile, rightOpen, toast, vaultRev, writable } from '../store'
 import { BAD_NAME_CHARS, basename, dirname, extOf, isImage, isNote, join, minimalChange, stem } from '../util'
 import { openMenu } from './ContextMenu'
 import { pickMoveTarget, promptDelete } from './FileTree'
@@ -19,6 +18,7 @@ import { Graph } from './Graph'
 import { showHistory } from './History'
 import { Icon } from './Icon'
 import { openSwitcher } from '../commands'
+import { fileUrl } from '../vault'
 
 /** Editor state per tab (undo history, cursor), kept while the tab shows something else. */
 const tabStates = new Map<string, { state: EditorState; scroll: number }>()
@@ -121,7 +121,7 @@ function NoteTitle({ path }: { path: string }) {
       ref={ref}
       class="inline-title"
       value={value}
-      readOnly={!online.value}
+      readOnly={!writable.value}
       spellcheck={false}
       onInput={(e) => setValue(e.currentTarget.value)}
       onBlur={commit}
@@ -172,12 +172,12 @@ function NoteView({ pane, tab }: { pane: Pane; tab: Tab }) {
     const renamed = !saved && prev?.startsWith(tab.id + ':') && !files.has(prev.slice(tab.id.length + 1)) && view.state.doc.toString() === text
     let state: EditorState
     if (renamed) state = view.state.update({ effects: setNotePath.of(path) }).state
-    else if (!saved) state = createEditorState(text, path, !online.value)
+    else if (!saved) state = createEditorState(text, path, !writable.value)
     else {
       const cur = saved.state.doc.toString()
       state = saved.state.update({
         changes: cur === text ? undefined : minimalChange(cur, text),
-        effects: [readOnly.reconfigure(EditorState.readOnly.of(!online.value)), setNotePath.of(path)],
+        effects: [readOnly.reconfigure(EditorState.readOnly.of(!writable.value)), setNotePath.of(path)],
         annotations: [remoteEdit.of(true), Transaction.addToHistory.of(false)],
       }).state
     }
@@ -219,11 +219,11 @@ function NoteView({ pane, tab }: { pane: Pane; tab: Tab }) {
     })
   }, [jumpTick.value, tab.id, path])
 
-  // Read-only while offline.
-  const isOnline = online.value
+  // Read-only while offline, or if the account has been deactivated.
+  const canWrite = writable.value
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(!isOnline)) })
-  }, [isOnline])
+    viewRef.current?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(!canWrite)) })
+  }, [canWrite])
 
   // Re-render embeds and link styles when other notes change.
   const rev = vaultRev.value
@@ -291,7 +291,7 @@ function ViewHeader({ tab, path, children }: { tab: Tab; path?: string; children
             onClick={(e) =>
               openMenu(e, [
                 { label: 'Open in new tab', icon: 'plus', run: () => openPath(path, { newTab: true }) },
-                { label: 'Move to…', icon: 'files', run: () => requireOnline() && pickMoveTarget(path) },
+                { label: 'Move to…', icon: 'files', run: () => requireWritable() && pickMoveTarget(path) },
                 { label: 'Copy link', icon: 'link', run: () => navigator.clipboard?.writeText(`[[${note ? stem(path) : basename(path)}]]`) },
                 ...(note ? [{ label: 'Version history', icon: 'history', run: () => showHistory(path) }] : []),
                 'sep',
@@ -307,13 +307,29 @@ function ViewHeader({ tab, path, children }: { tab: Tab; path?: string; children
   )
 }
 
+/** A vault file's decrypted blob: URL, once it's ready. */
+function useFileUrl(path: string, hash?: string) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setUrl(null)
+    fileUrl(path)?.then(
+      (u) => live && setUrl(u),
+      () => live && toast('Couldn’t load that file.', 'error'),
+    )
+    return () => void (live = false)
+  }, [path, hash])
+  return url
+}
+
 function FileView({ tab }: { tab: Tab }) {
   const path = tab.path!
   const f = files.get(path)
-  const url = fileUrl(path, f?.hash)
+  const url = useFileUrl(path, f?.hash) ?? undefined
   const ext = extOf(path)
   let body
   if (!f) body = <div class="empty-hint">This file no longer exists.</div>
+  else if (!url) body = <div class="empty-hint">Decrypting…</div>
   else if (isImage(path)) body = <img src={url} alt={basename(path)} />
   else if (/\.(mp3|wav|ogg|m4a|flac)$/.test(ext)) body = <audio controls src={url} />
   else if (/\.(mp4|webm|mov)$/.test(ext)) body = <video controls src={url} />

@@ -1,11 +1,13 @@
 // Offline support. The app shell is precached at install; the vault and its
-// files are cached as they're fetched (network first), so the last copy this
-// device saw can still be read with no connection. Writes are never cached.
-// Built into dist/sw.js by vite.config.ts, which fills in the two values below.
+// files are cached as they're fetched, so the last copy this device saw can
+// still be read with no connection. Everything cached from the API is
+// ciphertext; only the app on this device can decrypt it. Writes are never cached.
+// Built into dist/sw.js by vite.config.ts, which fills in the values below.
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
+const API = __API__ || self.location.origin
 const SHELL = 'tungsten-shell-' + VERSION
-const DATA = 'tungsten-data'
+const DATA = 'tungsten-data-v2'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -16,11 +18,13 @@ self.addEventListener('install', (e) => {
   )
 })
 
+// Drop every other cache, including 'tungsten-data' from before end-to-end
+// encryption, which held notes in plain text.
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tungsten-shell-') && k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== DATA).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
@@ -29,7 +33,7 @@ const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new E
 
 /** Answer from the data cache, flagged so the app knows it's offline. */
 async function cached(req) {
-  const hit = await caches.match(req, { cacheName: DATA })
+  const hit = await caches.match(req, { cacheName: DATA, ignoreVary: true })
   if (!hit) return null
   const headers = new Headers(hit.headers)
   headers.set('X-From-Cache', '1')
@@ -50,6 +54,18 @@ async function networkFirst(req) {
   } catch {
     return (await cached(req)) ?? new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-From-Cache': '1' } })
   }
+}
+
+/** Attachments never change (a new upload gets a new id), so a cached copy is always right. */
+async function blobFirst(req) {
+  const hit = await caches.match(req, { cacheName: DATA, ignoreVary: true })
+  if (hit) return hit
+  const res = await fetch(req)
+  if (res.ok) {
+    const copy = res.clone()
+    caches.open(DATA).then((c) => c.put(req, copy))
+  }
+  return res
 }
 
 async function cacheFirst(req) {
@@ -74,14 +90,14 @@ async function page(req) {
 }
 
 /** Cache every image in the vault ahead of time, so notes read offline aren't missing pictures. */
-async function warm(urls) {
+async function warm(urls, headers) {
   const cache = await caches.open(DATA)
-  const keep = new Set(urls.map((u) => new URL(u, location.origin).href))
-  for (const req of await cache.keys()) if (new URL(req.url).pathname === '/api/file' && !keep.has(req.url)) await cache.delete(req)
+  const keep = new Set(urls)
+  for (const req of await cache.keys()) if (new URL(req.url).pathname.startsWith('/api/blobs/') && !keep.has(req.url)) await cache.delete(req)
   for (const url of keep) {
-    if (await cache.match(url)) continue
+    if (await cache.match(url, { ignoreVary: true })) continue
     try {
-      const res = await fetch(url, { credentials: 'same-origin' })
+      const res = await fetch(url, { headers })
       if (res.ok) await cache.put(url, res)
     } catch {
       return // offline again; try next time
@@ -90,16 +106,19 @@ async function warm(urls) {
 }
 
 self.addEventListener('message', (e) => {
-  if (e.data?.type === 'warm') e.waitUntil(warm(e.data.urls))
+  if (e.data?.type === 'warm') e.waitUntil(warm(e.data.urls, e.data.headers))
 })
 
 self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  if (url.origin !== location.origin) return
+  if (url.origin === new URL(API).origin) {
+    if (url.pathname === '/api/items') return e.respondWith(networkFirst(req))
+    if (url.pathname.startsWith('/api/blobs/')) return e.respondWith(blobFirst(req))
+    if (url.pathname.startsWith('/api/')) return // live data only: events, history, account
+  }
+  if (url.origin !== self.location.origin) return
   if (req.mode === 'navigate') return e.respondWith(page(req))
-  if (url.pathname === '/api/vault' || url.pathname === '/api/file') return e.respondWith(networkFirst(req))
-  if (url.pathname.startsWith('/api/')) return // live data only: events, history, session
   e.respondWith(cacheFirst(req))
 })

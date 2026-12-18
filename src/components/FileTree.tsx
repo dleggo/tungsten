@@ -54,7 +54,7 @@ export async function promptDelete(path: string) {
     message: (
       <>
         <b>{isNote(path) ? stem(path) : basename(path)}</b>
-        {folder ? ' and everything in it' : ''} will move to the vault’s <code>.trash</code> folder.
+        {folder ? ' and everything in it' : ''} will be deleted. You can restore {folder ? 'them' : 'it'} from Settings → Recently deleted.
       </>
     ),
     ok: 'Delete',
