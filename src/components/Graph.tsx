@@ -80,54 +80,70 @@ export function Graph({ center = null, local = false }: { center?: string | null
       s.draw()
     }
     const radius = (n: GNode) => 3 + Math.sqrt(n.degree) * 1.6
+    // Asking for a draw while one is pending does nothing: the pending frame
+    // reads the latest positions and view. Cancelling and re-requesting instead
+    // starved the canvas while panning a running layout, because d3-force ticks
+    // in animation frames too: each pointer move queued the draw behind the
+    // tick, and the tick then pushed it to the next frame, every frame.
     const draw = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const css = getComputedStyle(cv)
-        const col = (v: string) => css.getPropertyValue(v).trim()
-        const { x: vx, y: vy, k } = s.view
-        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
-        ctx.clearRect(0, 0, w, h)
-        ctx.translate(w / 2 + vx, h / 2 + vy)
-        ctx.scale(k, k)
-        const focus = s.hover
-        const near = focus ? s.adj.get(focus.id) : null
-        const matches = (n: GNode) => !s.filter || !!fuzzy(s.filter, n.label)
-        const lit = (n: GNode) => (focus ? n === focus || !!near?.has(n.id) : matches(n))
-        ctx.lineWidth = 1 / k
-        for (const l of s.links) {
-          const a = l.source as GNode
-          const b = l.target as GNode
-          const on = focus && (a === focus || b === focus)
-          ctx.strokeStyle = on ? col('--accent') : col('--graph-line')
-          ctx.globalAlpha = focus && !on ? 0.25 : 1
-          ctx.beginPath()
-          ctx.moveTo(a.x!, a.y!)
-          ctx.lineTo(b.x!, b.y!)
-          ctx.stroke()
-        }
-        for (const n of s.nodes.values()) {
-          const isCenter = n.id === s.center
-          ctx.globalAlpha = lit(n) ? 1 : 0.2
-          ctx.fillStyle = n === focus || isCenter ? col('--accent') : col('--graph-node')
-          ctx.beginPath()
-          ctx.arc(n.x!, n.y!, radius(n) + (isCenter ? 1.5 : 0), 0, Math.PI * 2)
-          ctx.fill()
-        }
-        // Labels in screen space, so they stay readable at any zoom.
-        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
-        ctx.font = '12px ' + col('--font-ui')
-        ctx.textAlign = 'center'
-        const showAll = k > 1.1 || s.nodes.size < 40
-        for (const n of s.nodes.values()) {
-          const important = n === focus || near?.has(n.id) || n.id === s.center
-          if (!showAll && !important) continue
-          ctx.globalAlpha = lit(n) ? (important || !focus ? 1 : 0.6) : 0.15
-          ctx.fillStyle = n === focus ? col('--text-normal') : col('--text-muted')
-          ctx.fillText(n.label, w / 2 + vx + n.x! * k, h / 2 + vy + (n.y! + radius(n)) * k + 13)
-        }
-        ctx.globalAlpha = 1
-      })
+      if (!frame) frame = requestAnimationFrame(render)
+    }
+    const render = () => {
+      frame = 0
+      const css = getComputedStyle(cv)
+      const col = (v: string) => css.getPropertyValue(v).trim()
+      const accent = col('--accent')
+      const line = col('--graph-line')
+      const node = col('--graph-node')
+      const textNormal = col('--text-normal')
+      const textMuted = col('--text-muted')
+      const { x: vx, y: vy, k } = s.view
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      ctx.clearRect(0, 0, w, h)
+      ctx.translate(w / 2 + vx, h / 2 + vy)
+      ctx.scale(k, k)
+      const focus = s.hover
+      const near = focus ? s.adj.get(focus.id) : null
+      const matches = (n: GNode) => !s.filter || !!fuzzy(s.filter, n.label)
+      const lit = (n: GNode) => (focus ? n === focus || !!near?.has(n.id) : matches(n))
+      // Links in two strokes, not one per link: the rest, then the hovered node's on top.
+      ctx.lineWidth = 1 / k
+      const rest = new Path2D()
+      const hot = new Path2D()
+      for (const l of s.links) {
+        const a = l.source as GNode
+        const b = l.target as GNode
+        const p = focus && (a === focus || b === focus) ? hot : rest
+        p.moveTo(a.x!, a.y!)
+        p.lineTo(b.x!, b.y!)
+      }
+      ctx.strokeStyle = line
+      ctx.globalAlpha = focus ? 0.25 : 1
+      ctx.stroke(rest)
+      ctx.strokeStyle = accent
+      ctx.globalAlpha = 1
+      ctx.stroke(hot)
+      for (const n of s.nodes.values()) {
+        const isCenter = n.id === s.center
+        ctx.globalAlpha = lit(n) ? 1 : 0.2
+        ctx.fillStyle = n === focus || isCenter ? accent : node
+        ctx.beginPath()
+        ctx.arc(n.x!, n.y!, radius(n) + (isCenter ? 1.5 : 0), 0, Math.PI * 2)
+        ctx.fill()
+      }
+      // Labels in screen space, so they stay readable at any zoom.
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      ctx.font = '12px ' + col('--font-ui')
+      ctx.textAlign = 'center'
+      const showAll = k > 1.1 || s.nodes.size < 40
+      for (const n of s.nodes.values()) {
+        const important = n === focus || near?.has(n.id) || n.id === s.center
+        if (!showAll && !important) continue
+        ctx.globalAlpha = lit(n) ? (important || !focus ? 1 : 0.6) : 0.15
+        ctx.fillStyle = n === focus ? textNormal : textMuted
+        ctx.fillText(n.label, w / 2 + vx + n.x! * k, h / 2 + vy + (n.y! + radius(n)) * k + 13)
+      }
+      ctx.globalAlpha = 1
     }
     s.draw = draw
 
