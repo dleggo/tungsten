@@ -33,6 +33,20 @@ your Cloudflare tunnel: point the tunnel's public hostname at `http://app:8740`.
 
 To use an existing vault, put it (or a symlink-free copy) at `data/vault` before starting.
 
+### Run it behind a proxy
+
+Tungsten is designed to run behind a reverse proxy or tunnel (the bundled
+`cloudflared`, Caddy, nginx, Traefik…) and not to be exposed to the internet directly.
+
+- It takes the client address for its login lockout from the `CF-Connecting-IP` /
+  `X-Forwarded-For` headers, so the proxy in front must set them. Exposed directly,
+  anyone can fake those headers and get unlimited password guesses.
+- There's no rate limiting beyond the login lockout, which is per address and doesn't
+  stop guessing spread across many addresses. On its own the server may be prone to
+  DDoS and brute-force attempts, so put other protections in front, such as your
+  proxy's rate limiting, Cloudflare's WAF, or Cloudflare Access.
+- Use a long, random `TUNGSTEN_PASSWORD`. It's the only lock on your notes.
+
 ### Data layout
 
 ```
@@ -78,3 +92,11 @@ The frontend is Preact, CodeMirror 6 and d3-force, built with Vite.
 | Ctrl+Click | Open a link in a new tab |
 
 On a Mac, Ctrl is ⌘.
+
+## License
+
+Copyright (C) 2026 Derek Leggo
+
+Tungsten is free software: you can redistribute it and/or modify it under the terms
+of the [GNU General Public License, version 2](LICENSE) only (`GPL-2.0-only`), as
+published by the Free Software Foundation. It comes with no warranty.
