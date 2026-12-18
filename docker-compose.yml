@@ -1,0 +1,38 @@
+# Tungsten: self-hosted, Obsidian-style notes.
+#
+#   cp .env.example .env     # set TUNGSTEN_PASSWORD and TUNNEL_TOKEN
+#   mkdir -p data            # so the bind mount is owned by you, not root
+#   docker compose up -d --build
+#
+# In the Cloudflare Zero Trust dashboard, point the tunnel's public hostname at
+# http://app:8740. Notes live in ./data/vault as plain markdown files.
+name: tungsten
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    ports:
+      # Localhost only: the tunnel is the way in from outside.
+      - "127.0.0.1:8740:8740"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8740/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      app:
+        condition: service_healthy

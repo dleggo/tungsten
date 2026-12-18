@@ -1,0 +1,121 @@
+// Markdown → sanitized HTML, used where a note is shown rendered rather than
+// edited: embedded notes, tables, hover previews and history.
+import { Marked, type Tokens } from 'marked'
+import DOMPurify from 'dompurify'
+import { fileUrl } from './api'
+import { resolve, splitLink } from './links'
+import { files } from './store'
+import { basename, isImage, isNote, stem } from './util'
+
+let currentFrom: string | undefined
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const sizeAttr = (s: string) => {
+  const m = /^(\d+)(?:x(\d+))?$/.exec(s.trim())
+  return m ? ` width="${m[1]}"${m[2] ? ` height="${m[2]}"` : ''}` : ''
+}
+
+const marked = new Marked({ gfm: true })
+
+marked.use({
+  extensions: [
+    {
+      name: 'wikilink',
+      level: 'inline',
+      start: (src: string) => src.match(/!?\[\[/)?.index,
+      tokenizer(src: string) {
+        const m = /^(!?)\[\[([^\[\]\n]+?)\]\]/.exec(src)
+        if (m) return { type: 'wikilink', raw: m[0], embed: !!m[1], inner: m[2] }
+      },
+      renderer(tok) {
+        const { target, subpath, alias } = splitLink(tok.inner)
+        const path = resolve(target, currentFrom)
+        if (tok.embed && path && isImage(path)) return `<img src="${esc(fileUrl(path, files.get(path)?.hash))}" alt="${esc(target)}"${sizeAttr(alias)}>`
+        const text = alias || (tok.embed ? (path ? stem(path) : target) : tok.inner.split('|')[0]) || subpath
+        const cls = 'internal-link' + (path ? '' : ' is-unresolved') + (tok.embed ? ' embed-link' : '')
+        return `<a href="#" class="${cls}" data-target="${esc(target + subpath)}">${esc(text)}</a>`
+      },
+    },
+    {
+      name: 'highlight',
+      level: 'inline',
+      start: (src: string) => src.match(/==[^=\s]/)?.index,
+      tokenizer(src: string) {
+        const m = /^==(?=[^=\s])([^\n]*?[^=\s])==(?!=)/.exec(src)
+        if (m) return { type: 'highlight', raw: m[0], tokens: this.lexer.inlineTokens(m[1]) }
+      },
+      renderer(tok) {
+        return `<mark>${this.parser.parseInline(tok.tokens ?? [])}</mark>`
+      },
+    },
+    {
+      name: 'hashtag',
+      level: 'inline',
+      start: (src: string) => {
+        const m = /(^|[\s(])#[\p{L}\p{N}_\-/]*[\p{L}_\-/]/u.exec(src)
+        return m ? m.index + m[1].length : undefined
+      },
+      tokenizer(src: string) {
+        const m = /^#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/u.exec(src)
+        if (m) return { type: 'hashtag', raw: m[0] }
+      },
+      renderer: (tok) => `<a href="#" class="tag" data-tag="${esc(tok.raw)}">${esc(tok.raw)}</a>`,
+    },
+  ],
+  renderer: {
+    image({ href, title, text }: Tokens.Image) {
+      const [alt, size = ''] = text.split('|')
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+        const path = resolve(href, currentFrom)
+        if (path) href = fileUrl(path, files.get(path)?.hash)
+      }
+      return `<img src="${esc(href)}" alt="${esc(alt)}"${title ? ` title="${esc(title)}"` : ''}${sizeAttr(size)}>`
+    },
+    link({ href, tokens }: Tokens.Link) {
+      const inner = this.parser.parseInline(tokens)
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
+      return `<a href="#" class="internal-link" data-target="${esc(decodeURI(href))}">${inner}</a>`
+    },
+  },
+})
+
+/** Render markdown into `el`, turning `> [!type] Title` quotes into callouts. */
+export function renderInto(el: HTMLElement, md: string, from?: string) {
+  currentFrom = from
+  // Frontmatter isn't content; drop it from rendered views.
+  md = md.replace(/^---\s*\n[\s\S]*?\n(---|\.\.\.)\s*(\n|$)/, '')
+  const html = marked.parse(md, { async: false }) as string
+  el.innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'data-target', 'data-tag'] })
+  for (const bq of el.querySelectorAll('blockquote')) {
+    const p = bq.firstElementChild
+    const m = p?.tagName === 'P' ? /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)\n?/.exec(p.innerHTML) : null
+    if (!p || !m) continue
+    const type = m[1].toLowerCase()
+    const callout = document.createElement('div')
+    callout.className = `callout callout-${calloutKind(type)}`
+    const title = document.createElement('div')
+    title.className = 'callout-title'
+    title.innerHTML = m[2] || esc(type[0].toUpperCase() + type.slice(1))
+    p.innerHTML = p.innerHTML.slice(m[0].length)
+    if (!p.innerHTML.trim()) p.remove()
+    callout.append(title, ...bq.childNodes)
+    bq.replaceWith(callout)
+  }
+  currentFrom = undefined
+}
+
+/** Obsidian's callout aliases, collapsed to the handful of colors we style. */
+export function calloutKind(type: string) {
+  const groups: Record<string, string[]> = {
+    note: ['note', 'info', 'todo', 'abstract', 'summary', 'tldr'],
+    tip: ['tip', 'hint', 'important', 'success', 'check', 'done'],
+    question: ['question', 'help', 'faq'],
+    warning: ['warning', 'caution', 'attention'],
+    danger: ['danger', 'error', 'failure', 'fail', 'missing', 'bug'],
+    quote: ['quote', 'cite', 'example'],
+  }
+  for (const [kind, names] of Object.entries(groups)) if (names.includes(type)) return kind
+  return 'note'
+}
+
+export const displayName = (path: string) => (isNote(path) ? stem(path) : basename(path))
