@@ -62,10 +62,15 @@ export function openLink(link: string, from: string | null, newTab = false) {
   if (target) createNote({ folder: target.includes('/') ? dirname(target) : settings.value.newNoteFolder, name: basename(target), newTab })
 }
 
+/** Where today's daily note lives (or will, once it's created). */
+export function dailyPath() {
+  const s = settings.value
+  return join(s.dailyFolder, formatDate(new Date(), s.dailyFormat || 'YYYY-MM-DD') + '.md')
+}
+
 export async function openDaily() {
   const s = settings.value
-  const name = formatDate(new Date(), s.dailyFormat || 'YYYY-MM-DD')
-  const path = join(s.dailyFolder, name + '.md')
+  const path = dailyPath()
   if (files.has(path)) return openPath(path)
   const template = s.dailyTemplate ? resolve(s.dailyTemplate) : null
   await createNote({ folder: dirname(path), name: stem(path), content: template ? applyTemplate(noteText(template), stem(path)) : '' })

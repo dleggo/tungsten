@@ -117,9 +117,13 @@ export function handleHotkey(e: KeyboardEvent) {
 
 // ── pickers ──────────────────────────────────────────────────────────────────
 
+let palette: unknown = null
+/** Whether the command palette is the modal on screen (reading this subscribes to it). */
+export const paletteOpen = () => modal.value != null && modal.value === palette
+
 export function openPalette() {
   const items: PickItem[] = commands.filter((c) => !c.when || c.when()).map((c) => ({ key: c.id, label: c.name, hint: c.keys && showKeys(c.keys) }))
-  modal.value = h(Picker, {
+  modal.value = palette = h(Picker, {
     placeholder: 'Type a command…',
     items,
     onPick: (item) => {

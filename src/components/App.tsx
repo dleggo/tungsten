@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { connectEvents, createNote, loadVault, openDaily } from '../actions'
-import { handleHotkey, openPalette } from '../commands'
-import { activeNote, openGraph } from '../layout'
+import { connectEvents, createNote, dailyPath, loadVault, openDaily } from '../actions'
+import { handleHotkey, openPalette, paletteOpen } from '../commands'
+import { activeNote, activeTab, openGraph } from '../layout'
 import { linkIndex } from '../links'
 import { noteText, saveStatus } from '../notes'
 import { resume } from '../session'
@@ -32,13 +32,13 @@ function Ribbon() {
       <button class={'icon-btn' + (leftOpen.value && leftView.value === 'search' ? ' on' : '')} title="Search (Ctrl+Shift+F)" onClick={() => toggle('search')}>
         <Icon name="search" />
       </button>
-      <button class="icon-btn" title="Graph view (Ctrl+G)" onClick={openGraph}>
+      <button class={'icon-btn' + (activeTab.value?.kind === 'graph' ? ' on' : '')} title="Graph view (Ctrl+G)" onClick={openGraph}>
         <Icon name="graph" />
       </button>
-      <button class="icon-btn" title="Today’s daily note (Alt+D)" onClick={() => openDaily()}>
+      <button class={'icon-btn' + (activeNote.value === dailyPath() ? ' on' : '')} title="Today’s daily note (Alt+D)" onClick={() => openDaily()}>
         <Icon name="calendar" />
       </button>
-      <button class="icon-btn" title="Command palette (Ctrl+P)" onClick={openPalette}>
+      <button class={'icon-btn' + (paletteOpen() ? ' on' : '')} title="Command palette (Ctrl+P)" onClick={openPalette}>
         <Icon name="command" />
       </button>
       <div class="spacer" />
