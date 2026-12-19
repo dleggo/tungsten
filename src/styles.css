@@ -494,11 +494,51 @@ mark {
   width: 32px;
   height: 32px;
 }
+/* With the sidebar at its narrowest, the actions give a little before anything clips. */
+.sidebar-nav > .icon-btn {
+  flex-shrink: 1;
+}
 .sidebar-nav .icon-btn.on,
 .rail .icon-btn.on {
   color: var(--accent);
-  background: var(--pill);
-  box-shadow: var(--pill-rim);
+}
+.rail .view-tabs {
+  margin-bottom: 8px;
+}
+
+/* Files | Search. In the sidebar it's a segmented control of icons (App.tsx ViewSwitch),
+   whose pill lifts into glass like the others; the selected icon keeps the accent, under
+   the lens too. In the rail, where neither view is in front, the same track stands
+   upright with no pill (RailViews). The actions beside it never get a pill: a tint says
+   what they've put in front. */
+.seg-icons .seg-item {
+  flex: 0 0 34px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.seg-icons .seg-item:not(.on):hover {
+  color: var(--text-normal);
+}
+.seg-icons .seg-item.on,
+.seg-icons .seg-mag-row .seg-item.on {
+  color: var(--accent);
+}
+.view-tabs {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: var(--well-rim);
+}
+.rail .view-tabs .icon-btn {
+  width: 30px;
+  height: 32px;
+  border-radius: 999px;
 }
 
 .sidebar-head {

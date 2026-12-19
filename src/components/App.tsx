@@ -25,16 +25,47 @@ const toggleLeft = (view: 'files' | 'search') => {
   }
 }
 
-/** The views and the commands everyone reaches for: along the top of the left sidebar. */
-function NavButtons() {
+/** What the left sidebar shows: a segmented control of icons, with the same liquid-glass
+ *  pill as the others. Pressing the view already in front hides the sidebar. */
+function ViewSwitch() {
   return (
-    <>
-      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'files' ? ' on' : '')} title="Files" onClick={() => toggleLeft('files')}>
+    <Segmented
+      class="seg-icons"
+      label="Sidebar"
+      options={[
+        { value: 'files', label: <Icon name="files" />, title: 'Files' },
+        { value: 'search', label: <Icon name="search" />, title: 'Search (Ctrl+Shift+F)' },
+      ]}
+      value={leftView.value}
+      onChange={(v) => {
+        leftView.value = v
+        if (v === 'search') focusSearch()
+      }}
+      onReselect={() => (leftOpen.value = false)}
+    />
+  )
+}
+
+/** The same two views in the rail, with the sidebar hidden: the same track, upright, with
+ *  no pill, since neither view is in front. */
+function RailViews() {
+  return (
+    <div class="view-tabs" role="group" aria-label="Sidebar">
+      <button class="icon-btn" title="Files" onClick={() => toggleLeft('files')}>
         <Icon name="files" />
       </button>
-      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'search' ? ' on' : '')} title="Search (Ctrl+Shift+F)" onClick={() => toggleLeft('search')}>
+      <button class="icon-btn" title="Search (Ctrl+Shift+F)" onClick={() => toggleLeft('search')}>
         <Icon name="search" />
       </button>
+    </div>
+  )
+}
+
+/** Commands everyone reaches for. They show what's in front by tint alone, never a pill,
+ *  so they don't read as more positions of the view switch. */
+function ActionButtons() {
+  return (
+    <>
       <button class={'icon-btn' + (activePlace.value?.kind === 'graph' ? ' on' : '')} title="Graph view (Ctrl+G)" onClick={openGraph}>
         <Icon name="graph" />
       </button>
@@ -66,7 +97,8 @@ function PrefButtons() {
 function Rail() {
   return (
     <nav class="rail">
-      <NavButtons />
+      <RailViews />
+      <ActionButtons />
       <div class="spacer" />
       <PrefButtons />
     </nav>
@@ -78,7 +110,9 @@ function LeftSidebar() {
     <aside class="sidebar left">
       {!mobile.value && (
         <nav class="sidebar-nav">
-          <NavButtons />
+          <ViewSwitch />
+          <div class="spacer" />
+          <ActionButtons />
         </nav>
       )}
       <div class="sidebar-head">

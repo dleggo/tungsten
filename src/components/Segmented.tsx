@@ -3,14 +3,23 @@
 // it lifts into a clear glass lens, a little bigger than the track, that magnifies the
 // labels beneath it; drag it along the track and let go, and it springs onto the
 // nearest segment and settles back into a pill.
+import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 
-export type SegmentOption<T extends string> = { value: T; label: string }
+export type SegmentOption<T extends string> = {
+  value: T
+  /** Text, or an icon (give it a title then). */
+  label: ComponentChildren
+  /** A tooltip, which also names the segment when its label is an icon. */
+  title?: string
+}
 
 type Props<T extends string> = {
   options: SegmentOption<T>[]
   value: T
   onChange: (value: T) => void
+  /** Pressing the segment that's already selected, without dragging it. */
+  onReselect?: () => void
   /** Names the group for screen readers. */
   label: string
   class?: string
@@ -65,7 +74,7 @@ const MOTION: Record<Mode, [number, number]> = {
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-export function Segmented<T extends string>({ options, value, onChange, label, class: cls }: Props<T>) {
+export function Segmented<T extends string>({ options, value, onChange, onReselect, label, class: cls }: Props<T>) {
   const root = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
   const lens = useRef<HTMLSpanElement>(null)
@@ -74,12 +83,13 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   const st = useRef<State | null>(null)
   const selected = Math.max(0, options.findIndex((o) => o.value === value))
   // Handlers see the latest props through these.
-  const props = useRef({ options, value, onChange })
-  props.current = { options, value, onChange }
+  const props = useRef({ options, value, onChange, onReselect })
+  props.current = { options, value, onChange, onReselect }
 
   const measure = () => {
     const el = root.current!
-    const items = [...el.querySelectorAll<HTMLElement>('.seg-item')]
+    // The buttons only, not their copies in the magnifier.
+    const items = [...el.querySelectorAll<HTMLElement>(':scope > .seg-item')]
     const s = st.current!
     s.segs = items.map((b) => ({ x: b.offsetLeft, w: b.offsetWidth }))
     s.top = items[0]?.offsetTop ?? 0
@@ -262,13 +272,19 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
     }
     aim(i, 'release')
     if (options[i].value !== value) onChange(options[i].value)
+    // A press on the pill that went nowhere. (The pointer is captured, so no click follows.)
+    else if (!cancelled && !d.moved) props.current.onReselect?.()
   }
 
-  const choose = (i: number) => {
+  const choose = (i: number, e?: MouseEvent) => {
     const s = st.current!
     if (s.dragged) return void (s.dragged = false)
-    const { options, value, onChange } = props.current
-    if (options[i].value === value) return
+    const { options, value, onChange, onReselect } = props.current
+    if (options[i].value === value) {
+      // Enter or Space on the selected segment. A pointer press is handled in finish.
+      if (e?.detail === 0) onReselect?.()
+      return
+    }
     // A tap lifts the pill into glass for a moment as it slides.
     if (!reducedMotion()) {
       s.lift.to = 0.7
@@ -302,14 +318,23 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
     >
       <span ref={thumb} class="seg-thumb" aria-hidden="true" />
       {options.map((o, i) => (
-        <button key={o.value} type="button" role="radio" aria-checked={i === selected} tabIndex={i === selected ? 0 : -1} class={'seg-item' + (i === selected ? ' on' : '')} onClick={() => choose(i)}>
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={i === selected}
+          tabIndex={i === selected ? 0 : -1}
+          title={o.title}
+          class={'seg-item' + (i === selected ? ' on' : '')}
+          onClick={(e) => choose(i, e)}
+        >
           {o.label}
         </button>
       ))}
       <span ref={mag} class="seg-mag" aria-hidden="true">
         <span ref={magRow} class="seg-mag-row">
-          {options.map((o) => (
-            <span key={o.value} class="seg-item">
+          {options.map((o, i) => (
+            <span key={o.value} class={'seg-item' + (i === selected ? ' on' : '')}>
               {o.label}
             </span>
           ))}
