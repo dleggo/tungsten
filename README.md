@@ -6,6 +6,11 @@ ciphertext: whoever runs it (or breaks into it) can't read your notes or even
 see their names. Tungsten is a fast PWA for writing and linking them from any
 browser or phone.
 
+<p align="center">
+  <img src="docs/screenshot-desktop.png" width="75%" alt="Tungsten on a desktop: the file tree, a note about a home server with tags, a callout, a table and a checklist, and the notes that link to it">
+  <img src="docs/screenshot-mobile.png" width="21.6%" alt="Tungsten on a phone: a sourdough recipe with tags, a link, a checklist and a callout">
+</p>
+
 - **Live preview editor**: markdown renders as you type; the raw syntax shows only where your cursor is
 - **`[[Wikilinks]]`** with autocomplete (including `[[Note#Heading]]`), aliases, backlinks and unlinked mentions
 - **Graph view**: the whole vault, or the current note's neighborhood
