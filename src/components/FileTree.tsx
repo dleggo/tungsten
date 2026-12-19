@@ -147,7 +147,7 @@ function Row({ node, depth }: { node: Node; depth: number }) {
     <>
       <div
         class={'tree-row' + (active ? ' active' : '') + (drop.over && node.folder ? ' drop' : '')}
-        style={{ paddingLeft: 6 + depth * 14 }}
+        style={{ paddingLeft: `${6 + depth * 14}px` }}
         draggable
         onDragStart={(e) => {
           e.dataTransfer!.setData(DRAG_TYPE, node.path)

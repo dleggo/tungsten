@@ -4,6 +4,8 @@ import { searchTag } from './commands'
 import { editorHooks } from './editor/hooks'
 import { liveViews, localEdit, noteText, hasUnsaved, saveAll } from './notes'
 import { App } from './components/App'
+import '@fontsource-variable/newsreader/wght.css'
+import '@fontsource-variable/newsreader/wght-italic.css'
 import './styles.css'
 
 // Wire the editor to the rest of the app.

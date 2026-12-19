@@ -5,7 +5,7 @@ import { activeNote, activeTab, openGraph } from '../layout'
 import { linkIndex } from '../links'
 import { noteText, saveStatus } from '../notes'
 import { resume } from '../session'
-import { authed, leftOpen, leftView, loaded, me, mobile, modal, online, rightOpen, rightView, theme, toasts } from '../store'
+import { authed, leftOpen, leftView, loaded, me, mobile, modal, noteFont, online, rightOpen, rightView, theme, toasts } from '../store'
 import { Auth } from './Auth'
 import { ContextMenu } from './ContextMenu'
 import { FileTree, promptNewFolder } from './FileTree'
@@ -13,23 +13,26 @@ import { Graph } from './Graph'
 import { Icon } from './Icon'
 import { BacklinksPanel, focusSearch, SearchPanel } from './Panels'
 import { Panes } from './Panes'
+import { Segmented } from './Segmented'
 import { showSettings } from './Settings'
 
-function Ribbon() {
-  const toggle = (view: 'files' | 'search') => {
-    if (leftOpen.value && leftView.value === view) leftOpen.value = false
-    else {
-      leftOpen.value = true
-      leftView.value = view
-      if (view === 'search') focusSearch()
-    }
+const toggleLeft = (view: 'files' | 'search') => {
+  if (leftOpen.value && leftView.value === view) leftOpen.value = false
+  else {
+    leftOpen.value = true
+    leftView.value = view
+    if (view === 'search') focusSearch()
   }
+}
+
+/** The views and the commands everyone reaches for: along the top of the left sidebar. */
+function NavButtons() {
   return (
-    <nav class="ribbon">
-      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'files' ? ' on' : '')} title="Files" onClick={() => toggle('files')}>
+    <>
+      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'files' ? ' on' : '')} title="Files" onClick={() => toggleLeft('files')}>
         <Icon name="files" />
       </button>
-      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'search' ? ' on' : '')} title="Search (Ctrl+Shift+F)" onClick={() => toggle('search')}>
+      <button class={'icon-btn' + (leftOpen.value && leftView.value === 'search' ? ' on' : '')} title="Search (Ctrl+Shift+F)" onClick={() => toggleLeft('search')}>
         <Icon name="search" />
       </button>
       <button class={'icon-btn' + (activeTab.value?.kind === 'graph' ? ' on' : '')} title="Graph view (Ctrl+G)" onClick={openGraph}>
@@ -41,13 +44,31 @@ function Ribbon() {
       <button class={'icon-btn' + (paletteOpen() ? ' on' : '')} title="Command palette (Ctrl+P)" onClick={openPalette}>
         <Icon name="command" />
       </button>
-      <div class="spacer" />
+    </>
+  )
+}
+
+/** Theme and settings: at the foot of the left sidebar. */
+function PrefButtons() {
+  return (
+    <>
       <button class="icon-btn" title="Toggle theme" onClick={() => (theme.value = theme.value === 'dark' ? 'light' : 'dark')}>
         <Icon name={theme.value === 'dark' ? 'sun' : 'moon'} />
       </button>
       <button class="icon-btn" title="Settings (Ctrl+,)" onClick={showSettings}>
         <Icon name="settings" />
       </button>
+    </>
+  )
+}
+
+/** With the left sidebar hidden, the same buttons stay reachable in a narrow rail. */
+function Rail() {
+  return (
+    <nav class="rail">
+      <NavButtons />
+      <div class="spacer" />
+      <PrefButtons />
     </nav>
   )
 }
@@ -55,16 +76,25 @@ function Ribbon() {
 function LeftSidebar() {
   return (
     <aside class="sidebar left">
+      {!mobile.value && (
+        <nav class="sidebar-nav">
+          <NavButtons />
+        </nav>
+      )}
       <div class="sidebar-head">
         {mobile.value ? (
-          <div class="segmented">
-            <button class={leftView.value === 'files' ? 'on' : ''} onClick={() => (leftView.value = 'files')}>
-              Files
-            </button>
-            <button class={leftView.value === 'search' ? 'on' : ''} onClick={() => ((leftView.value = 'search'), focusSearch())}>
-              Search
-            </button>
-          </div>
+          <Segmented
+            label="Sidebar"
+            options={[
+              { value: 'files', label: 'Files' },
+              { value: 'search', label: 'Search' },
+            ]}
+            value={leftView.value}
+            onChange={(v) => {
+              leftView.value = v
+              if (v === 'search') focusSearch()
+            }}
+          />
         ) : (
           <span class="sidebar-title">{leftView.value === 'files' ? 'Files' : 'Search'}</span>
         )}
@@ -98,6 +128,11 @@ function LeftSidebar() {
         </div>
       </div>
       {leftView.value === 'files' ? <FileTree /> : <SearchPanel />}
+      {!mobile.value && (
+        <footer class="sidebar-foot">
+          <PrefButtons />
+        </footer>
+      )}
     </aside>
   )
 }
@@ -106,14 +141,15 @@ function RightSidebar() {
   return (
     <aside class="sidebar right">
       <div class="sidebar-head">
-        <div class="segmented">
-          <button class={rightView.value === 'backlinks' ? 'on' : ''} onClick={() => (rightView.value = 'backlinks')}>
-            Backlinks
-          </button>
-          <button class={rightView.value === 'graph' ? 'on' : ''} onClick={() => (rightView.value = 'graph')}>
-            Local graph
-          </button>
-        </div>
+        <Segmented
+          label="Right sidebar"
+          options={[
+            { value: 'backlinks', label: 'Backlinks' },
+            { value: 'graph', label: 'Local graph' },
+          ]}
+          value={rightView.value}
+          onChange={(v) => (rightView.value = v)}
+        />
         <button class="icon-btn" title="Hide sidebar" onClick={() => (rightOpen.value = false)}>
           <Icon name={mobile.value ? 'x' : 'panel-right'} />
         </button>
@@ -182,7 +218,7 @@ function Resizer({ side }: { side: 'left' | 'right' }) {
         el.setPointerCapture(e.pointerId)
         const root = document.documentElement
         const move = (ev: PointerEvent) => {
-          const w = side === 'left' ? ev.clientX - (el.parentElement!.querySelector('.ribbon')?.getBoundingClientRect().right ?? 0) : innerWidth - ev.clientX
+          const w = side === 'left' ? ev.clientX - (el.parentElement!.querySelector('.sidebar.left')?.getBoundingClientRect().left ?? 0) : innerWidth - ev.clientX
           const px = Math.max(180, Math.min(600, w))
           root.style.setProperty(`--${side}-width`, px + 'px')
           localStorage.setItem(`tungsten.${side}Width`, String(px))
@@ -203,6 +239,7 @@ export function App() {
     document.documentElement.dataset.theme = theme.value
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.value === 'dark' ? '#1e1e1e' : '#ffffff')
   }, [theme.value])
+  useEffect(() => void (document.documentElement.dataset.noteFont = noteFont.value), [noteFont.value])
 
   useEffect(() => {
     for (const side of ['left', 'right']) {
@@ -239,7 +276,7 @@ export function App() {
   const m = mobile.value
   return (
     <div class={'app' + (leftOpen.value ? ' left-open' : '') + (rightOpen.value ? ' right-open' : '') + (m ? ' mobile' : '')}>
-      {!m && <Ribbon />}
+      {!m && !leftOpen.value && <Rail />}
       {leftOpen.value && <LeftSidebar />}
       {leftOpen.value && !m && <Resizer side="left" />}
       <main class="workspace">

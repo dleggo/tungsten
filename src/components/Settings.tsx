@@ -1,11 +1,12 @@
 import { useState } from 'preact/hooks'
 import { logout, requireWritable } from '../actions'
-import { closeModal, errorToast, me, modal, settings, theme, toast, type Settings as S } from '../store'
+import { closeModal, errorToast, me, modal, noteFont, settings, theme, toast, type Settings as S } from '../store'
 import { formatDate } from '../util'
 import { commands, showKeys } from '../commands'
 import * as vault from '../vault'
 import { exportVault, importFolder, showChangePassword, showTrash } from './Account'
 import { Modal } from './Modal'
+import { Segmented } from './Segmented'
 import { showPeople } from './People'
 
 export function showSettings() {
@@ -113,13 +114,30 @@ function SettingsDialog() {
                 <div class="setting-label">Theme</div>
                 <div class="setting-help">Stored on this device.</div>
               </div>
-              <div class="segmented">
-                {(['dark', 'light'] as const).map((t) => (
-                  <button type="button" class={theme.value === t ? 'on' : ''} onClick={() => (theme.value = t)}>
-                    {t === 'dark' ? 'Dark' : 'Light'}
-                  </button>
-                ))}
+              <Segmented
+                label="Theme"
+                options={[
+                  { value: 'dark', label: 'Dark' },
+                  { value: 'light', label: 'Light' },
+                ]}
+                value={theme.value}
+                onChange={(v) => (theme.value = v)}
+              />
+            </div>
+            <div class="setting">
+              <div>
+                <div class="setting-label">Note font</div>
+                <div class="setting-help">The typeface notes are written in. Stored on this device.</div>
               </div>
+              <Segmented
+                label="Note font"
+                options={[
+                  { value: 'sans', label: 'Sans serif' },
+                  { value: 'serif', label: 'Serif' },
+                ]}
+                value={noteFont.value}
+                onChange={(v) => (noteFont.value = v)}
+              />
             </div>
           </section>
           <section>

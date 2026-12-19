@@ -70,7 +70,9 @@ export function Graph({ center = null, local = false }: { center?: string | null
     let h = 0
     let frame = 0
     const resize = () => {
-      const r = wrap.current!.getBoundingClientRect()
+      // The observer can still report once after the graph has gone.
+      if (!wrap.current) return
+      const r = wrap.current.getBoundingClientRect()
       w = r.width
       h = r.height
       cv.width = w * devicePixelRatio

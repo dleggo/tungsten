@@ -38,6 +38,9 @@ const tabTitle = (t: Tab) => (t.kind === 'graph' ? 'Graph' : t.path ? (isNote(t.
 const TAB_TYPE = 'text/x-tungsten-tab'
 
 function TabBar({ pane, index, last }: { pane: Pane; index: number; last: boolean }) {
+  const track = useRef<HTMLDivElement>(null)
+  const thumb = useRef<HTMLSpanElement>(null)
+  const shown = useRef<string | null>(null)
   const drop = (e: DragEvent, at: number) => {
     const data = e.dataTransfer?.getData(TAB_TYPE)
     if (!data) return
@@ -47,14 +50,52 @@ function TabBar({ pane, index, last }: { pane: Pane; index: number; last: boolea
     moveTab(pi, ti, index, at)
   }
   const allowDrop = (e: DragEvent) => e.dataTransfer?.types.includes(TAB_TYPE) && e.preventDefault()
+
+  // The open tab sits under a pill that slides to whichever tab is opened, lifting into
+  // glass for a moment on the way (as the tab bars of macOS 27 do).
+  const place = (animate: boolean) => {
+    const el = thumb.current
+    const tab = track.current?.querySelectorAll<HTMLElement>('.tab')[pane.active]
+    if (!el) return
+    el.hidden = !tab
+    if (!tab) return
+    el.classList.toggle('instant', !animate)
+    el.style.width = tab.offsetWidth + 'px'
+    el.style.transform = `translateX(${tab.offsetLeft}px)`
+    // When the tabs overflow the bar, keep the open one in view.
+    const bar = track.current!
+    const l = tab.offsetLeft - 3
+    const r = tab.offsetLeft + tab.offsetWidth + 3
+    if (l < bar.scrollLeft) bar.scrollTo({ left: l, behavior: animate ? 'smooth' : 'auto' })
+    else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: r - bar.clientWidth, behavior: animate ? 'smooth' : 'auto' })
+  }
+  const activeId = pane.tabs[pane.active]?.id ?? null
+  useLayoutEffect(() => {
+    const moved = shown.current !== null && activeId !== shown.current
+    place(shown.current !== null)
+    if (moved && thumb.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const el = thumb.current
+      el.classList.remove('moving')
+      void el.offsetWidth
+      el.classList.add('moving')
+    }
+    shown.current = activeId
+  })
+  useEffect(() => {
+    const ro = new ResizeObserver(() => place(false))
+    ro.observe(track.current!)
+    return () => ro.disconnect()
+  }, [])
+
   return (
     <div class="tab-bar" onDragOver={allowDrop} onDrop={(e) => drop(e, pane.tabs.length)}>
       {index === 0 && (mobile.value || !leftOpen.value) && (
-        <button class="icon-btn" title="Show sidebar" onClick={() => (leftOpen.value = true)}>
+        <button class="icon-btn glass-btn" title="Show sidebar" onClick={() => (leftOpen.value = true)}>
           <Icon name={mobile.value ? 'menu' : 'panel-left'} />
         </button>
       )}
-      <div class="tabs">
+      <div class={'tabs' + (pane.tabs.length ? '' : ' empty')} ref={track}>
+        <span class="tab-thumb" ref={thumb} aria-hidden="true" onAnimationEnd={(e) => e.currentTarget.classList.remove('moving')} />
         {pane.tabs.map((t, ti) => (
           <div
             key={t.id}
@@ -74,7 +115,6 @@ function TabBar({ pane, index, last }: { pane: Pane; index: number; last: boolea
             }
             title={t.path ?? 'Graph'}
           >
-            <span class="tab-title">{tabTitle(t)}</span>
             <button
               class="tab-close"
               title="Close"
@@ -84,16 +124,17 @@ function TabBar({ pane, index, last }: { pane: Pane; index: number; last: boolea
                 closeTab(index, ti)
               }}
             >
-              <Icon name="x" size={13} />
+              <Icon name="x" size={12} />
             </button>
+            <span class="tab-title">{tabTitle(t)}</span>
           </div>
         ))}
-        <button class="icon-btn tab-new" title="Open a note in a new tab" onClick={() => (focusPane(index), openSwitcher(true))}>
-          <Icon name="plus" size={16} />
-        </button>
       </div>
+      <button class="icon-btn glass-btn tab-new" title="Open a note in a new tab" onClick={() => (focusPane(index), openSwitcher(true))}>
+        <Icon name="plus" size={16} />
+      </button>
       {last && (
-        <button class="icon-btn" title="Toggle right sidebar" onClick={() => (rightOpen.value = !rightOpen.value)}>
+        <button class="icon-btn glass-btn" title="Toggle right sidebar" onClick={() => (rightOpen.value = !rightOpen.value)}>
           <Icon name="panel-right" />
         </button>
       )}

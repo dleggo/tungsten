@@ -64,6 +64,8 @@ const stored = <T,>(key: string, fallback: T) => {
 }
 
 export const theme = stored<'dark' | 'light'>('theme', 'dark')
+/** The typeface notes are written in. */
+export const noteFont = stored<'sans' | 'serif'>('noteFont', 'sans')
 export const leftOpen = stored('leftOpen', !isMobile())
 export const rightOpen = stored('rightOpen', !isMobile())
 export const leftView = stored<'files' | 'search'>('leftView', 'files')
