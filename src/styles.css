@@ -2099,6 +2099,7 @@ mark {
   font-size: calc(1.7em * var(--text-scale));
   margin-top: 0.8rem;
 }
+/* On a phone the pill only speaks up when something's wrong: offline, or a save that failed. */
 .app.mobile .status-bar > :not(.status-offline):not(.save-unsaved) {
   display: none;
 }

@@ -11,18 +11,20 @@ import { remoteEdit } from './editor/setup'
 import { bump, errorToast, files, online, toast, type FileEntry } from './store'
 import { dirname, formatDate, join, minimalChange, stem, within } from './util'
 
-type Session = { path: string; text: string; base: string | null; dirty: boolean; timer?: ReturnType<typeof setTimeout>; inflight?: Promise<void> }
+type Session = { path: string; text: string; base: string | null; dirty: boolean; failed?: boolean; timer?: ReturnType<typeof setTimeout>; inflight?: Promise<void> }
 
 const sessions = new Map<string, Session>()
 /** Every mounted editor and the note it shows. */
 export const liveViews = new Map<EditorView, string>()
 export const saveStatus = signal<'saved' | 'saving' | 'unsaved'>('saved')
 
+/** Saving covers an edit waiting out the pause before its save as well as one on its way;
+ *  unsaved means a save failed, so the latest edits are only on this device. */
 function refreshStatus() {
   let st: 'saved' | 'saving' | 'unsaved' = 'saved'
   for (const s of sessions.values()) {
-    if (s.inflight) st = 'saving'
-    else if (s.dirty && st === 'saved') st = 'unsaved'
+    if (s.dirty && s.failed) st = 'unsaved'
+    else if ((s.dirty || s.inflight) && st === 'saved') st = 'saving'
   }
   saveStatus.value = st
 }
@@ -81,10 +83,12 @@ async function save(s: Session, snapshot = false): Promise<void> {
     try {
       const r = await vault.saveNote(s.path, text, s.base, snapshot)
       s.base = r.hash
+      s.failed = false
       if (s.text === text) s.dirty = false
       files.set(s.path, r)
       bump()
     } catch (e) {
+      s.failed = true // until a save gets through (or a conflict copy holds the text)
       if (e instanceof ApiError && e.status === 409) await conflict(s, e.body?.current ?? null)
       // Deactivated: nothing can be saved, so don't keep retrying.
       else if (e instanceof ApiError && e.status === 403) errorToast(e)
@@ -115,7 +119,7 @@ async function conflict(s: Session, current: FileEntry | null) {
   if (current) files.set(current.path, current)
   s.text = current?.content ?? ''
   s.base = current?.hash ?? null
-  s.dirty = false
+  s.dirty = s.failed = false
   for (const [v, p] of liveViews) if (p === s.path) setViewText(v, s.text)
   bump()
   toast(`"${stem(s.path)}" was changed elsewhere. Your version was kept as "${name}".`, 'error', 9000)
