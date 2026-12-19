@@ -156,9 +156,11 @@ function LeftSidebar() {
               </button>
             </>
           )}
-          <button class="icon-btn" title="Hide sidebar" onClick={() => (leftOpen.value = false)}>
-            <Icon name={mobile.value ? 'x' : 'panel-left'} />
-          </button>
+          {mobile.value && (
+            <button class="icon-btn" title="Hide sidebar" onClick={() => (leftOpen.value = false)}>
+              <Icon name="x" />
+            </button>
+          )}
         </div>
       </div>
       {leftView.value === 'files' ? <FileTree /> : <SearchPanel />}
@@ -184,9 +186,11 @@ function RightSidebar() {
           value={rightView.value}
           onChange={(v) => (rightView.value = v)}
         />
-        <button class="icon-btn" title="Hide sidebar" onClick={() => (rightOpen.value = false)}>
-          <Icon name={mobile.value ? 'x' : 'panel-right'} />
-        </button>
+        {mobile.value && (
+          <button class="icon-btn" title="Hide sidebar" onClick={() => (rightOpen.value = false)}>
+            <Icon name="x" />
+          </button>
+        )}
       </div>
       {rightView.value === 'backlinks' ? <BacklinksPanel /> : <Graph local center={activeNote.value} />}
     </aside>

@@ -44,8 +44,14 @@ function Toolbar({ pane, index, last }: { pane: Pane; index: number; last: boole
   const split = layout.value.panes.length > 1 && !mobile.value
   return (
     <div class="toolbar">
-      {index === 0 && (mobile.value || !leftOpen.value) && (
-        <button class="icon-btn glass-btn" title="Show sidebar" onClick={() => (leftOpen.value = true)}>
+      {/* Each sidebar's toggle stands just outside it, in the pane beside it, so it's there
+          whether the sidebar is shown or hidden. On a phone the left one opens the drawer. */}
+      {index === 0 && (
+        <button
+          class="icon-btn glass-btn"
+          title={mobile.value ? 'Show sidebar' : 'Toggle left sidebar'}
+          onClick={() => (leftOpen.value = mobile.value || !leftOpen.value)}
+        >
           <Icon name={mobile.value ? 'menu' : 'panel-left'} />
         </button>
       )}
