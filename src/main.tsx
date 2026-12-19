@@ -9,7 +9,7 @@ import '@fontsource-variable/newsreader/wght-italic.css'
 import './styles.css'
 
 // Wire the editor to the rest of the app.
-editorHooks.openLink = (target, view, newTab) => openLink(target, view ? (liveViews.get(view) ?? null) : null, newTab)
+editorHooks.openLink = (target, view, split) => openLink(target, view ? (liveViews.get(view) ?? null) : null, split)
 editorHooks.searchTag = searchTag
 editorHooks.upload = (list, view) => uploadFiles(list, view)
 editorHooks.changed = localEdit

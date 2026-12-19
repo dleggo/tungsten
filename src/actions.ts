@@ -45,7 +45,7 @@ export async function createNote(opts: { folder?: string; name?: string; content
     files.set(path, await vault.saveNote(path, content, null))
     bump()
     expandTo(path)
-    openPath(path, { newTab: opts.newTab, split: opts.split, jump: opts.name ? undefined : { focusTitle: true } })
+    openPath(path, { split: opts.split, jump: opts.name ? undefined : { focusTitle: true } })
     return path
   } catch (e) {
     errorToast(e)
@@ -54,12 +54,12 @@ export async function createNote(opts: { folder?: string; name?: string; content
 }
 
 /** Follow a link as written ("Note", "Note#Heading", "folder/Note"); creates the note if missing. */
-export function openLink(link: string, from: string | null, newTab = false) {
+export function openLink(link: string, from: string | null, split = false) {
   const { target, subpath } = splitLink(link)
   const path = target ? resolve(target, from ?? undefined) : from
   const jump = subpath.startsWith('#') ? { heading: subpath.slice(1) } : undefined
-  if (path) return openPath(path, { newTab, jump })
-  if (target) createNote({ folder: target.includes('/') ? dirname(target) : settings.value.newNoteFolder, name: basename(target), newTab })
+  if (path) return openPath(path, { split, jump })
+  if (target) createNote({ folder: target.includes('/') ? dirname(target) : settings.value.newNoteFolder, name: basename(target), split })
 }
 
 /** Where today's daily note lives (or will, once it's created). */
@@ -314,5 +314,5 @@ document.addEventListener('visibilitychange', () => {
   else if (stream && !streaming && authed.value) openStream()
 })
 
-export const openPathsNow = () => new Set(layout.value.panes.flatMap((p) => p.tabs.map((t) => t.path).filter(Boolean) as string[]))
+export const openPathsNow = () => new Set(layout.value.panes.map((p) => p.place?.path).filter(Boolean) as string[])
 export { vaultRev }

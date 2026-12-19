@@ -1,7 +1,7 @@
 // Every command the app offers, shared by the command palette and hotkeys.
 import { h } from 'preact'
 import { createNote, insertTemplate, logout, openDaily, templateFiles, expandTo, openLink } from './actions'
-import { activeNote, activePath, closeTab, cycleTab, navigate, openGraph, openPath, splitActive } from './layout'
+import { activeNote, activePath, closePane, layout, navigate, openGraph, openPath, recent, splitActive } from './layout'
 import { closeModal, files, leftOpen, leftView, me, modal, rightOpen, rightView, theme, mobile, searchQuery } from './store'
 import { basename, dirname, isMac, isNote, stem } from './util'
 import { Picker, type PickItem } from './components/Modal'
@@ -46,9 +46,7 @@ export const commands: Command[] = [
   { id: 'left', name: 'Toggle left sidebar', run: () => (leftOpen.value = !leftOpen.value) },
   { id: 'right', name: 'Toggle right sidebar', run: () => (rightOpen.value = !rightOpen.value) },
   { id: 'split', name: 'Split right', keys: 'Alt+\\', run: splitActive, when: () => !mobile.value },
-  { id: 'close-tab', name: 'Close current tab', keys: 'Alt+W', run: () => closeTab() },
-  { id: 'next-tab', name: 'Go to next tab', keys: 'Alt+]', run: () => cycleTab(1) },
-  { id: 'prev-tab', name: 'Go to previous tab', keys: 'Alt+[', run: () => cycleTab(-1) },
+  { id: 'close-pane', name: 'Close this pane', keys: 'Alt+W', run: () => closePane(), when: () => layout.value.panes.length > 1 && !mobile.value },
   { id: 'back', name: 'Navigate back', keys: isMac ? 'Mod+Alt+ArrowLeft' : 'Alt+ArrowLeft', run: () => navigate('back') },
   { id: 'forward', name: 'Navigate forward', keys: isMac ? 'Mod+Alt+ArrowRight' : 'Alt+ArrowRight', run: () => navigate('fwd') },
   { id: 'rename', name: 'Rename current file', keys: 'F2', run: () => (activeNote.value ? focusTitle() : activePath.value && promptRename(activePath.value)), when: () => !!activePath.value },
@@ -133,8 +131,11 @@ export function openPalette() {
   })
 }
 
-export function openSwitcher(newTabByDefault = false) {
-  const paths = [...files.keys()].sort((a, b) => (files.get(b)!.mtime ?? 0) - (files.get(a)!.mtime ?? 0))
+export function openSwitcher() {
+  // Recently viewed first (not counting the one in front), then the rest by when they changed.
+  const seen = recent.value.filter((p) => p !== activePath.value && files.has(p))
+  const rest = [...files.keys()].filter((p) => !seen.includes(p)).sort((a, b) => (files.get(b)!.mtime ?? 0) - (files.get(a)!.mtime ?? 0))
+  const paths = [...seen, ...rest]
   const items: PickItem[] = paths.map((p) => ({
     key: p,
     label: isNote(p) ? stem(p) : basename(p),
@@ -146,14 +147,14 @@ export function openSwitcher(newTabByDefault = false) {
     items,
     onPick: (item, e) => {
       closeModal()
-      openPath(item.key, { newTab: newTabByDefault || e.newTab })
+      openPath(item.key, { split: e.split })
     },
     onCreate: (q, e) => {
       closeModal()
-      openLink(q, null, newTabByDefault || e.newTab)
+      openLink(q, null, e.split)
     },
     createLabel: (q) => `Create note “${q}”`,
-    footer: h('span', null, '↑↓ to move · Enter to open · Ctrl+Enter in a new tab'),
+    footer: h('span', null, `↑↓ to move · Enter to open · ${isMac ? 'Cmd' : 'Ctrl'}+Enter to the right`),
   })
 }
 

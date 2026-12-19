@@ -10,7 +10,7 @@ browser or phone.
 - **`[[Wikilinks]]`** with autocomplete (including `[[Note#Heading]]`), aliases, backlinks and unlinked mentions
 - **Graph view**: the whole vault, or the current note's neighborhood
 - **Full-text search**, **command palette** (Ctrl+P) and **quick switcher** (Ctrl+O)
-- **Tabs and split panes**, each tab with its own back/forward history
+- **Split panes**, each with its own back/forward history
 - **Daily notes and templates** (`{{date}}`, `{{time}}`, `{{title}}`, `{{date:dddd, MMMM D}}`)
 - **Images and embeds**: paste or drop images, `![[Note]]` shows a note inline, `![[image.png|300]]` sizes images
 - **Note history**: snapshots as you edit, with a diff view and one-click restore
@@ -150,13 +150,13 @@ Encryption uses the browser's WebCrypto.
 | Alt+N | New note |
 | Alt+D | Today's daily note |
 | Alt+T | Insert template |
-| Alt+W / Alt+[ / Alt+] | Close / previous / next tab |
+| Alt+W | Close the split pane |
 | Alt+← / Alt+→ | Back / forward |
 | Alt+\\ | Split right |
 | F2 | Rename |
 | Ctrl+B / I / Shift+H / E | Bold / italic / highlight / code |
 | Ctrl+Enter | Toggle checkbox |
-| Ctrl+Click | Open a link in a new tab |
+| Ctrl+Click | Open a link to the right |
 
 On a Mac, Ctrl is ⌘.
 

@@ -94,7 +94,6 @@ function menuFor(node: Node): MenuItem[] {
       { label: 'Delete', icon: 'trash', danger: true, run: () => promptDelete(node.path) },
     ]
   return [
-    { label: 'Open in new tab', icon: 'plus', run: () => openPath(node.path, { newTab: true }) },
     ...(!mobile.value ? [{ label: 'Open to the right', icon: 'split', run: () => openPath(node.path, { split: true }) }] : []),
     'sep',
     { label: 'Rename', icon: 'pencil', run: () => promptRename(node.path) },
@@ -158,10 +157,10 @@ function Row({ node, depth }: { node: Node; depth: number }) {
         {...drop.handlers}
         onClick={(e) => {
           if (node.folder) return toggle()
-          openPath(node.path, { newTab: e.ctrlKey || e.metaKey })
+          openPath(node.path, { split: e.ctrlKey || e.metaKey })
           if (mobile.value) leftOpen.value = false
         }}
-        onAuxClick={(e) => e.button === 1 && !node.folder && openPath(node.path, { newTab: true })}
+        onAuxClick={(e) => e.button === 1 && !node.folder && openPath(node.path, { split: true })}
         onContextMenu={(e) => openMenu(e, menuFor(node))}
         title={node.path}
       >

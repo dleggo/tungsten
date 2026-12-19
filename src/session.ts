@@ -127,8 +127,9 @@ async function forgetDevice() {
 export async function signOut() {
   await request('POST', '/api/logout').catch(() => {})
   await forgetDevice()
-  // Open tabs and expanded folders hold note names: don't leave them behind.
+  // Open notes, recently viewed ones and expanded folders hold note names: don't leave them behind.
   localStorage.removeItem('tungsten.layout')
+  localStorage.removeItem('tungsten.recent')
   localStorage.removeItem('tungsten.expanded')
   location.reload()
 }

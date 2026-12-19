@@ -118,9 +118,9 @@ export function Highlighted({ text, indices }: { text: string; indices: number[]
 type PickerProps = {
   placeholder: string
   items: PickItem[]
-  onPick: (item: PickItem, e: { newTab: boolean }) => void
+  onPick: (item: PickItem, e: { split: boolean }) => void
   /** Offered when nothing matches, e.g. "Create note". */
-  onCreate?: (query: string, e: { newTab: boolean }) => void
+  onCreate?: (query: string, e: { split: boolean }) => void
   createLabel?: (query: string) => string
   footer?: ComponentChildren
   /** Order shown for an empty query; defaults to the items' order. */
@@ -150,9 +150,9 @@ export function Picker({ placeholder, items, onPick, onCreate, createLabel, foot
   useEffect(() => setSel(0), [query])
   useEffect(() => list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' }), [sel])
 
-  const choose = (i: number, newTab: boolean) => {
-    if (i < results.length) onPick(results[i].item, { newTab })
-    else if (canCreate) onCreate!(query.trim(), { newTab })
+  const choose = (i: number, split: boolean) => {
+    if (i < results.length) onPick(results[i].item, { split })
+    else if (canCreate) onCreate!(query.trim(), { split })
   }
 
   return (

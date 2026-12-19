@@ -151,13 +151,13 @@ const extensions: Extension[] = [
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-link],[data-href],[data-tag]')
       if (!el) return false
       e.preventDefault()
-      const newTab = e.ctrlKey || e.metaKey
-      if (el.dataset.link !== undefined) editorHooks.openLink(el.dataset.link.split('|')[0], view, newTab)
+      const split = e.ctrlKey || e.metaKey
+      if (el.dataset.link !== undefined) editorHooks.openLink(el.dataset.link.split('|')[0], view, split)
       else if (el.dataset.tag) editorHooks.searchTag(el.dataset.tag)
       else if (el.dataset.href) {
         const href = el.dataset.href
         if (/^[a-z][a-z0-9+.-]*:/i.test(href)) window.open(href, '_blank', 'noopener')
-        else editorHooks.openLink(decodeURI(href), view, newTab)
+        else editorHooks.openLink(decodeURI(href), view, split)
       }
       return true
     },

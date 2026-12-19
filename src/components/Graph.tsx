@@ -220,7 +220,7 @@ export function Graph({ center = null, local = false }: { center?: string | null
       if (drag.node) {
         drag.node.fx = drag.node.fy = null
         s.sim?.alphaTarget(0)
-        if (!drag.moved) openPath(drag.node.id, { newTab: e.ctrlKey || e.metaKey })
+        if (!drag.moved) openPath(drag.node.id, { split: e.ctrlKey || e.metaKey })
       }
       drag = null
     }

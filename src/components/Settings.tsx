@@ -170,7 +170,7 @@ function SettingsDialog() {
                 ['Bold / italic / highlight', 'Mod+B · Mod+I · Mod+Shift+H'],
                 ['Toggle checkbox', 'Mod+Enter'],
                 ['Find in note', 'Mod+F'],
-                ['Open link in new tab', 'Mod+Click'],
+                ['Open link to the right', 'Mod+Click'],
               ].map(([name, keys]) => (
                 <div class="hotkey">
                   <span>{name}</span>

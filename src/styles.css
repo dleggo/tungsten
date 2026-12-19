@@ -120,9 +120,9 @@
   --left-width: 272px;
   --right-width: 310px;
   --radius: 8px;
-  /* Toolbar rows: the tab bar, then the note's own controls. */
+  /* The toolbar floating over the top of each pane. */
   --bar: 52px;
-  --toolbar: calc(var(--bar) + 46px);
+  --toolbar: var(--bar);
   /* Notes in the interface's sans serif, or in a serif sized to match it by eye. */
   --text-size: 16px;
   --text-scale: 1;
@@ -370,7 +370,6 @@ mark {
 
 /* The rim light on glass: a 1px gradient ring that brightens toward the light. */
 .glass-btn::before,
-.tabs::before,
 .nav-buttons::before,
 .view-actions::before,
 .status-bar::before,
@@ -388,7 +387,6 @@ mark {
 }
 /* Liquid glass, for controls floating over the note. */
 .glass-btn,
-.tabs,
 .nav-buttons,
 .view-actions,
 .status-bar {
@@ -600,11 +598,18 @@ mark {
   mask: linear-gradient(#000 60%, transparent);
 }
 
-/* ── Tabs ──────────────────────────────────────────────────────────────────── */
+/* ── Views ─────────────────────────────────────────────────────────────────── */
 
-/* A glass bar across the top of the pane. Tabs share its width, titles centred, and the
-   open one sits under a pill that slides from tab to tab (Panes.tsx moves it). */
-.tab-bar {
+.note-view,
+.file-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Each pane's toolbar floats in glass over the top of what it shows: the sidebar
+   buttons at the ends, back and forward, the actions, and where you are between them. */
+.toolbar {
   position: absolute;
   z-index: 5;
   inset: 0 0 auto;
@@ -615,149 +620,7 @@ mark {
   padding: 0 12px;
   pointer-events: none;
 }
-.tab-bar > * {
-  pointer-events: auto;
-}
-.tabs {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  border-radius: 999px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-.tabs.empty {
-  visibility: hidden;
-}
-.tab-thumb {
-  position: absolute;
-  left: 0;
-  top: 3px;
-  bottom: 3px;
-  border-radius: 999px;
-  background: var(--pill);
-  box-shadow: var(--pill-rim);
-  transition:
-    transform 0.42s cubic-bezier(0.3, 1.3, 0.5, 1),
-    width 0.42s cubic-bezier(0.3, 1.3, 0.5, 1);
-}
-.tab-thumb.instant {
-  transition: none;
-}
-.tab-thumb.moving {
-  animation: tab-lift 0.42s ease-out;
-}
-@keyframes tab-lift {
-  35% {
-    background: var(--lens);
-    box-shadow: var(--lens-rim);
-    scale: 1.04 1.1;
-  }
-}
-.panes:has(.pane + .pane) .pane:not(.focused) .tab-thumb {
-  opacity: 0.55;
-}
-.tab {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 0;
-  min-width: 84px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 26px;
-  border-radius: 999px;
-  color: var(--text-muted);
-  font-size: 13px;
-  cursor: default;
-  user-select: none;
-}
-.tab:not(.active):hover {
-  color: var(--text-normal);
-  background: var(--bg-hover);
-}
-.tab.active {
-  color: var(--text-heading);
-}
-.panes:has(.pane + .pane) .pane:not(.focused) .tab.active {
-  color: var(--text-muted);
-}
-/* Hairlines between tabs, except either side of the open one. */
-.tab:not(.active) + .tab:not(.active)::before {
-  content: '';
-  position: absolute;
-  left: -0.5px;
-  top: 9px;
-  bottom: 9px;
-  width: 1px;
-  background: var(--border);
-}
-.tab-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tab-close {
-  position: absolute;
-  left: 5px;
-  top: 5px;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--text-faint);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  opacity: 0;
-}
-.tab:hover .tab-close {
-  opacity: 1;
-}
-@media (hover: none) {
-  .tab.active .tab-close {
-    opacity: 1;
-  }
-}
-.tab-close:hover {
-  background: var(--bg-active);
-  color: var(--text-normal);
-}
-
-/* ── Views ─────────────────────────────────────────────────────────────────── */
-
-.note-view,
-.file-view {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-/* The note's own controls float under the tab bar: back and forward, and its actions,
-   each a capsule of glass, with the note's name between them. */
-.view-header {
-  position: absolute;
-  z-index: 5;
-  top: var(--bar);
-  left: 0;
-  right: 0;
-  height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  pointer-events: none;
-}
-.view-header > * {
+.toolbar > * {
   pointer-events: auto;
 }
 .nav-buttons,
@@ -776,6 +639,7 @@ mark {
 }
 .crumbs {
   flex: 1;
+  min-width: 0;
   text-align: center;
   font-size: 13px;
   font-weight: 600;
@@ -2201,18 +2065,9 @@ mark {
 .app.mobile .status-bar:not(:has(.status-offline, .save-unsaved)) {
   display: none;
 }
-.app.mobile .view-header .nav-buttons {
+/* Back and forward stay (with no tabs they're the way back); the folder makes room. */
+.app.mobile .crumb-folder {
   display: none;
-}
-/* Too narrow to share: tabs take their titles' width, and the bar scrolls. */
-.app.mobile .tab {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 70%;
-  padding: 0 14px;
-}
-.app.mobile .tab.active {
-  padding-left: 28px;
 }
 @media (max-width: 760px) {
   .history-body {

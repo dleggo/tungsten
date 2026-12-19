@@ -39,7 +39,7 @@ export function SearchPanel() {
   const list = useMemo(() => search(debounced), [debounced, vaultRev.value])
 
   const open = (path: string, line: number | undefined, e: MouseEvent) => {
-    openPath(path, { newTab: e.ctrlKey || e.metaKey, jump: line != null ? { line, query: debounced } : undefined })
+    openPath(path, { split: e.ctrlKey || e.metaKey, jump: line != null ? { line, query: debounced } : undefined })
     if (mobile.value) leftOpen.value = false
   }
 
@@ -136,7 +136,7 @@ export function BacklinksPanel() {
 
   if (!path) return <div class="panel"><div class="empty-hint">Open a note to see what links to it.</div></div>
 
-  const open = (source: string, line: number, e: MouseEvent) => openPath(source, { newTab: e.ctrlKey || e.metaKey, jump: { line, query: stem(path) } })
+  const open = (source: string, line: number, e: MouseEvent) => openPath(source, { split: e.ctrlKey || e.metaKey, jump: { line, query: stem(path) } })
 
   return (
     <div class="panel">

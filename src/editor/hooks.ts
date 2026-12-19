@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 
 export const editorHooks = {
   /** Follow a [[link]] (target may include #heading). */
-  openLink: (_target: string, _view: EditorView | null, _newTab: boolean) => {},
+  openLink: (_target: string, _view: EditorView | null, _split: boolean) => {},
   searchTag: (_tag: string) => {},
   upload: (_files: File[], _view: EditorView) => {},
   /** The user typed in this view. */
