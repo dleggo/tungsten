@@ -81,17 +81,32 @@ export function renderInto(el: HTMLElement, md: string, from?: string) {
   currentFrom = from
   // Frontmatter isn't content; drop it from rendered views.
   md = md.replace(/^---\s*\n[\s\S]*?\n(---|\.\.\.)\s*(\n|$)/, '')
-  const html = marked.parse(md, { async: false }) as string
-  el.innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'data-target', 'data-tag', 'data-attachment'] })
+  // Callouts are made by rewriting HTML, so that happens before sanitizing,
+  // in an inert document where nothing loads or runs: rewriting HTML after
+  // the sanitizer has seen it could bring back what it took out.
+  const doc = new DOMParser().parseFromString(marked.parse(md, { async: false }) as string, 'text/html')
+  makeCallouts(doc.body)
+  el.innerHTML = DOMPurify.sanitize(doc.body.innerHTML, {
+    ADD_ATTR: ['target', 'data-target', 'data-tag', 'data-attachment'],
+    // A note's <style> would apply to the whole app, where a selector like
+    // [title^="Health/"] with a background url() tells another server which
+    // notes exist. (A style="" attribute can't select anything, so it stays.)
+    FORBID_TAGS: ['style'],
+  })
   fillAttachments(el)
-  for (const bq of el.querySelectorAll('blockquote')) {
+  currentFrom = undefined
+}
+
+function makeCallouts(root: HTMLElement) {
+  const doc = root.ownerDocument
+  for (const bq of root.querySelectorAll('blockquote')) {
     const p = bq.firstElementChild
     const m = p?.tagName === 'P' ? /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)\n?/.exec(p.innerHTML) : null
     if (!p || !m) continue
     const type = m[1].toLowerCase()
-    const callout = document.createElement('div')
+    const callout = doc.createElement('div')
     callout.className = `callout callout-${calloutKind(type)}`
-    const title = document.createElement('div')
+    const title = doc.createElement('div')
     title.className = 'callout-title'
     title.innerHTML = m[2] || esc(type[0].toUpperCase() + type.slice(1))
     p.innerHTML = p.innerHTML.slice(m[0].length)
@@ -99,7 +114,6 @@ export function renderInto(el: HTMLElement, md: string, from?: string) {
     callout.append(title, ...bq.childNodes)
     bq.replaceWith(callout)
   }
-  currentFrom = undefined
 }
 
 /** Point images from the vault at their decrypted files, each as soon as it's ready. */
