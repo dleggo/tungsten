@@ -360,9 +360,13 @@ export async function changesFrom(e: ServerItems): Promise<Change[]> {
 
 // ── attachments ──────────────────────────────────────────────────────────────
 
-// Decrypted files become blob: URLs. Only media gets its real type; anything
-// else is served as a download, so an uploaded HTML or SVG file can never be
-// opened as a page that runs script with this app's keys in reach.
+// Decrypted files become blob: URLs, which belong to this app's origin. Only
+// media gets its real type; anything else is served as a download, so an
+// uploaded HTML file can never be opened as a page that runs script with this
+// app's keys in reach. SVG is the exception: it's an image that can carry
+// script, and opened on its own (in a new tab, say) a blob: SVG runs it in this
+// origin, without the app's Content-Security-Policy. So SVGs get a data: URL,
+// which opens with an opaque origin that can't reach anything of the app's.
 const SAFE_TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.avif': 'image/avif', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
@@ -384,13 +388,24 @@ export async function readFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
   return openBlob(k(), it.blob, await request<Uint8Array<ArrayBuffer>>('GET', `/api/blobs/${it.blob}`, undefined, { raw: true }))
 }
 
-/** A blob: URL for a file, decrypted on first use. Null if there's no such file. */
+const dataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(r.result as string)
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(blob)
+  })
+
+/** A URL for a file (blob:, or data: for an SVG), decrypted on first use. Null if there's no such file. */
 export function fileUrl(path: string): Promise<string> | null {
   const it = fileItem(path)
   if (!it) return null
   let url = urls.get(it.blob)
   if (!url) {
-    url = readFile(path).then((bytes) => URL.createObjectURL(new Blob([bytes], { type: SAFE_TYPES[extOf(path)] ?? 'application/octet-stream' })))
+    url = readFile(path).then((bytes) => {
+      const blob = new Blob([bytes], { type: SAFE_TYPES[extOf(path)] ?? 'application/octet-stream' })
+      return blob.type === 'image/svg+xml' ? dataUrl(blob) : URL.createObjectURL(blob)
+    })
     urls.set(it.blob, url)
     url.catch(() => urls.delete(it.blob))
   }
